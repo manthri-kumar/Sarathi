@@ -40,8 +40,17 @@ export default function TripPlanner() {
       }
 
       const data = await res.json();
-
-      setResult(data);
+      let research = null;
+      const token = localStorage.getItem("token");
+      if (token) {
+        const researchRes = await fetch(`${API_URL}/api/trip-planner/research`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify(form),
+        });
+        if (researchRes.ok) research = await researchRes.json();
+      }
+      setResult({ ...data, research });
     } catch (err) {
       console.error("Trip planner request failed");
       setError("We could not generate your trip. Please check your details and try again.");
@@ -243,6 +252,20 @@ export default function TripPlanner() {
             </span>
           </div>
 
+        </div>
+      )}
+
+      {result?.research && (
+        <div className="budget-card research-summary" aria-live="polite">
+          <h2>Research status</h2>
+          <p>{result.research.status === "complete" ? "Source-backed research is available for this plan." : "Research is partial; review the listed sources and assumptions."}</p>
+          {result.research.sources?.length > 0 && (
+            <ul>
+              {result.research.sources.slice(0, 5).map((source) => (
+                <li key={source.sourceId}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

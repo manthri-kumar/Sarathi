@@ -6,6 +6,7 @@ const ChatSession = require("../models/ChatSession");
 const C           = require("../services/ConversationService");
 const Ctx         = require("../services/ContextService");
 const requireAuth = require("../middleware/authMiddleware");
+const { research } = require("../services/researchService");
 
 const NEARBY_KEYWORD = {
   nearby_temple:   "hindu temple",
@@ -80,6 +81,19 @@ const GREETINGS = [
   "Namaste 🙏 What would you like to explore today?",
 ];
 const pickGreeting = () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
+
+const tryResearchAnswer = async (question, topic, city) => {
+  if (!/history|origin|founded|architecture|significance|timings?|hours?|entry fee|ticket|festival|how to reach|transport|opening|closing|darshan/i.test(question)) return null;
+  const current = /timing|hour|fee|ticket|opening|closing|darshan/i.test(question);
+  const result = await research(question, {
+    entityName: C.extractPlaceFromQuery(question) || city || null,
+    location: { city: city || "" },
+    category: topic === "temple" ? "official" : "other",
+    claimType: current ? "operational" : "historical",
+    requiredFreshness: current ? "current" : "historical",
+  });
+  return result.answer && result.status !== "unavailable" ? result : null;
+};
 
 const buildRangeLabel = (radiusUsed, expanded) => {
   if (radiusUsed == null) return null;
@@ -314,7 +328,8 @@ router.post("/", requireAuth, async (req, res) => {
 
         console.log(`[CHAT] guide → topic=${topic} city="${placeCity}"`);
 
-        const reply = await C.askTravelGuide(topic, raw, placeCity);
+        const researched = await tryResearchAnswer(raw, topic, placeCity).catch(() => null);
+        const reply = researched?.answer || await C.askTravelGuide(topic, raw, placeCity);
 
         await Ctx.updateSessionContext(s, raw, reply, {
           intent:       intent,
@@ -323,7 +338,10 @@ router.post("/", requireAuth, async (req, res) => {
         });
         if (placeCity && placeCity !== city) s.activeCity = placeCity;
         await saveSession(s);
-        return res.json({ reply });
+        return res.json({
+          reply,
+          ...(researched ? { research: { status: researched.status, sources: researched.sources, missing: researched.missing } } : {}),
+        });
       }
 
       const placeOverride = Ctx.detectPlaceMentionOverride(s, raw);
@@ -430,12 +448,16 @@ router.post("/", requireAuth, async (req, res) => {
       if (offTopicIntent.startsWith("guide_")) {
         const topic = offTopicIntent.replace("guide_", "");
         const placeCity = C.extractPlaceFromQuery(raw) || city || s.activeCity;
-        const reply = await C.askTravelGuide(topic, raw, placeCity);
+        const researched = await tryResearchAnswer(raw, topic, placeCity).catch(() => null);
+        const reply = researched?.answer || await C.askTravelGuide(topic, raw, placeCity);
         await Ctx.updateSessionContext(s, raw, reply, {
           intent: offTopicIntent, city: placeCity || null, extractTopic: true,
         });
         await saveSession(s);
-        return res.json({ reply: `${reply}${repromptFor(s.step, s.trip)}` });
+        return res.json({
+          reply: `${reply}${repromptFor(s.step, s.trip)}`,
+          ...(researched ? { research: { status: researched.status, sources: researched.sources, missing: researched.missing } } : {}),
+        });
       }
 
       const answer   = await Ctx.askAIWithContext(s, raw, city || s.activeCity);

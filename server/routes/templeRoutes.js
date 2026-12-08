@@ -3,6 +3,8 @@
 const express  = require("express");
 const router   = express.Router();
 const askGroq  = require("../services/groqService.js");
+const requireAuth = require("../middleware/authMiddleware");
+const { researchTemple } = require("../controllers/researchController");
 
 const {
   getNearbyTemples,
@@ -20,6 +22,7 @@ router.get("/details/:placeId",  getTempleDetails);
 router.get("/enriched",          getEnrichedTemple);
 router.get("/videos",            getTempleVideos);
 router.get("/nearby-services",   getNearbyServicePlaces);
+router.post("/research", requireAuth, researchTemple);
 
 // Groq health check
 router.get("/test-groq", async (req, res) => {
@@ -39,6 +42,6 @@ router.post("/chat", (req, res, next) => {
     messageLen: req.body?.message?.length,
   });
   next();
-}, templeChat);
+}, requireAuth, templeChat);
 
 module.exports = router;

@@ -47,6 +47,24 @@ Date: 20 October 2026. Workflow: discover → verify → prioritize → implemen
 
 No production-ready claim is made. The next safe action is isolated staging verification of A01 and A02, followed by an approved data-integrity batch.
 
+## Sarathi 2.0 Phase B — contract-first foundations — 1 December 2026
+
+Phase B was approved and completed locally before any chatbot, temple, web-search, or frontend integration work. `server/services/research/contracts.js` now provides HTTPS-only source normalization, stable source IDs, claim/source references, schema-versioned responses, normalized provider errors, URL deduplication, and deterministic source-backed quality checks. `server/services/budget/BudgetCalculationService.js` now provides explicit expense units, price classifications, source IDs, retrieval timestamps, unavailable-value tracking, category totals, group/per-person totals, and budget status. `server/services/BudgetService.js` delegates its legacy calculation through the new foundation while preserving the existing export and numeric contract used by chat and `TripPlannerService`.
+
+Phase B focused tests passed **6/6** and the complete existing server test suite passed **34/34**. New files passed `node --check`. No external search, webpage retrieval, Groq/Gemini call, Google Places call, MongoDB mutation, provider credential, deployment, or frontend contract was exercised or changed. The next approved implementation unit is Phase C: provider interfaces, safe URL extraction, bounded orchestration, and mocked provider-failure tests.
+
+## Sarathi 2.0 Phase C — provider and orchestration foundation — 1 December 2026
+
+Phase C added replaceable Tavily and Brave adapters, a primary Wikipedia evidence adapter, an SSRF-defensive public-document fetcher, a bounded-concurrency web research agent, and a research orchestrator that falls back from insufficient primary evidence and returns partial/unavailable states without promoting unfetched search snippets to evidence. Provider keys are server-side only and are documented as names in the root `.env.example`; no live provider was called.
+
+The Phase C additions and additive controllers are covered by **9 focused tests**, and the complete server suite now passes **43/43**. The safe fetcher is defense-in-depth and still requires staging verification for DNS rebinding, proxy/egress policy, redirect chains, provider quotas, and real response shapes. New authenticated endpoints are available at `/api/research`, `/api/temples/research`, `/api/trip-planner/research`, and `/api/trip-planner/plan`; existing routes and legacy response fields remain unchanged. The chatbot now attempts evidence-backed research for research-shaped guide questions and falls back to its existing guide path when evidence is unavailable. Frontend consumption and staging route verification remain for the next phase.
+
+## Sarathi 2.0 Phase D/E — additive integration and compatibility verification — 1 December 2026
+
+The shared research service is now consumed by authenticated general research, temple research, trip research, and deterministic budget-plan endpoints. General chat and Temple chat attempt evidence-backed answers for research-shaped questions, while preserving the existing `reply` field and falling back when evidence or providers are unavailable. Trip Planner requests optional research when a session token is present and renders returned source links without blocking the existing legacy trip-generation result. ChatPanel now uses the configured environment-aware API URL in development rather than forcing the deployed backend origin.
+
+These integrations are additive: existing route names, password/Google login behavior, ownership derivation, and legacy response fields are unchanged. Provider credentials remain server-side, and failures are normalized or caught at the integration boundary. The complete server suite passes **43/43**, the frontend route suite passes **12/12**, the production build passes, and changed server files pass `node --check`. No live provider, MongoDB, staging, or production call was made. Remaining release gates are real-provider schema and citation verification, authenticated staging persistence, cross-user authorization, and review of the pre-existing unauthenticated legacy Temple chat route.
+
 ## Files changed in the current continuation
 
 - `server/controllers/authController.js`: cryptographic OTP generation, persisted failed-attempt limits, atomic forgot-password OTP consumption, signed reset-token `jti`, one-use reset-token claim, and string/type validation for login and legacy signup.

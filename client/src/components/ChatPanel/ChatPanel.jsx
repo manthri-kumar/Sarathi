@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import "./ChatPanel.css";
 import MessageFormatter from "./MessageFormatter";
+import { API_URL } from "../../config";
 
 const API_BASE =
   process.env.REACT_APP_API_URL ||
-  "https://sarathi-backend-7u0y.onrender.com";
+  API_URL;
 
 const TEMPLE_QUICK_ACTIONS = [
   "What is special about this temple?",

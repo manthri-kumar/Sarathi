@@ -19,6 +19,7 @@ const { searchTempleVideos }               = require("../services/youtubeService
 const { getTempleWikiData }                = require("../services/wikipediaService");
 const { extractSections, getSectionForQuestion } = require("../services/sectionExtractor");
 const { buildTemplePrompt }                = require("../services/templePromptBuilder");
+const { research }                         = require("../services/researchService");
 
 const GOOGLE_PLACES_KEY = process.env.GOOGLE_PLACES_KEY;
 const PLACES_BASE       = "https://maps.googleapis.com/maps/api/place";
@@ -502,6 +503,21 @@ const templeChat = async (req, res) => {
 
   if (!message?.trim())    return res.status(400).json({ error: "message is required" });
   if (!templeName?.trim()) return res.status(400).json({ error: "templeName is required" });
+
+  const researched = await research(message.trim(), {
+    entityName: templeName.trim().slice(0, 200),
+    location: { address: typeof address === "string" ? address.slice(0, 300) : "" },
+    category: "official",
+    claimType: /timing|hour|fee|ticket|opening|closing|darshan/i.test(message) ? "operational" : "historical",
+    requiredFreshness: /timing|hour|fee|ticket|opening|closing|darshan/i.test(message) ? "current" : "historical",
+  }).catch(() => null);
+
+  if (researched?.answer && researched.status !== "unavailable") {
+    return res.json({
+      reply: researched.answer.replace(/\*\*/g, "").replace(/\*/g, "").trim(),
+      research: { status: researched.status, sources: researched.sources, missing: researched.missing },
+    });
+  }
 
   console.log(`[CHAT] Fetching Wikipedia for: ${templeName}`);
   const wikiData = await getTempleWikiData(templeName, { address: address || "" }).catch((err) => {

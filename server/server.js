@@ -25,6 +25,7 @@ const dayPlannerRoutes = require("./routes/dayPlannerRoutes");
 const recommendationRoutes = require("./routes/recommendationRoutes");
 const geocodeRoutes = require("./routes/geocode");
 const foodRoutes = require("./routes/foodRoutes");
+const researchRoutes = require("./routes/researchRoutes");
 
 connectDB();
 
@@ -45,6 +46,7 @@ app.use("/api/day-planner", dayPlannerRoutes);
 app.use("/api/recommendations", recommendationRoutes);
 app.use("/api/geocode", geocodeRoutes);
 app.use("/api/food", foodRoutes);
+app.use("/api/research", researchRoutes);
 
 app.get("/", (_req, res) => {
   res.send("Sarathi API Running 🚀");
