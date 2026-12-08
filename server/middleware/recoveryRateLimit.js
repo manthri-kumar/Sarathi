@@ -10,13 +10,21 @@ const LIMITS = {
 
 const digest = (value) => crypto.createHash("sha256").update(String(value || "").toLowerCase().trim()).digest("hex");
 
+const buildKey = ({ scope, windowStart, ip, email = "" }) => {
+  const parts = [`recovery:${scope}`, `window:${new Date(windowStart).toISOString()}`, `ip:${digest(ip)}`];
+  if (email) parts.push(`email:${digest(email)}`);
+  return parts.join(":");
+};
+
 const consume = async ({ scope, ip, email }) => {
   const now = Date.now();
   const windowStart = new Date(Math.floor(now / WINDOW_MS) * WINDOW_MS);
   const expiresAt = new Date(windowStart.getTime() + WINDOW_MS + 60 * 1000);
-  const parts = [`recovery:${scope}`, `ip:${digest(ip)}`];
-  if (email) parts.push(`email:${digest(email)}`);
-  const key = parts.join(":");
+  // Include the fixed window in the unique key. The existing collection has
+  // a unique key index; omitting the window makes the first request in a new
+  // window collide with the previous window's counter and fail closed with a
+  // 503 instead of allowing recovery to continue.
+  const key = buildKey({ scope, windowStart, ip, email });
 
   const row = await RateLimitCounter.findOneAndUpdate(
     { key, windowStart },
@@ -46,4 +54,4 @@ const recoveryRateLimit = (scope) => async (req, res, next) => {
   }
 };
 
-module.exports = { recoveryRateLimit, consume };
+module.exports = { recoveryRateLimit, consume, digest, buildKey };
