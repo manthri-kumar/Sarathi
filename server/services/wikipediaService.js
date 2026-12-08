@@ -388,9 +388,11 @@ const getTempleWikiData = async (templeName, locationCtx = {}) => {
 
     console.log(`[WIKI] candidate "${cand.title}" [${entity}] → ${total} (name:${breakdown.name} city:${breakdown.city} dist:${breakdown.district} state:${breakdown.state} type:${breakdown.type} coord:${coordBonus} locality:${localityMatch})`);
 
-    const gatePass =
-      (entity === "temple" && localityMatch) ||
-      nameSim >= (entity === "temple" ? 0.12 : 0.34);
+    // A broad district/locality match is not enough to identify a named
+    // temple. Without this minimum name-overlap requirement, a different
+    // famous temple in the same district can outrank the requested place and
+    // leak unrelated history into Temple Chat.
+    const gatePass = nameSim >= (entity === "temple" ? 0.12 : 0.34);
 
     if (!gatePass) {
       console.log(`[WIKI]   ↳ gate failed (sim ${(nameSim * 100).toFixed(0)}%, locality ${localityMatch})`);

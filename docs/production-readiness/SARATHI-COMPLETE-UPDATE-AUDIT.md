@@ -171,9 +171,15 @@ Before staging, rerun the backend suite, targeted frontend suite, and production
 
 ## Final answer
 
-Actually updated: authentication/session security, recovery controls, chat/trip ownership, itinerary safeguards, responsive UI/accessibility, source-normalized research, Tavily/Brave/Wikipedia adapters, bounded fetching, deterministic budget calculations, authenticated research endpoints, additive chat/Temple/Trip Planner integration, and the Temple chat authentication guard.
+Actually updated: authentication/session security, recovery controls, chat/trip ownership, itinerary safeguards, responsive UI/accessibility, source-normalized research, Tavily/Brave/Wikipedia adapters, bounded fetching, deterministic budget calculations, authenticated research endpoints, additive chat/Temple/Trip Planner integration, the Temple chat authentication guard, and the Wikipedia temple-identity mismatch guard.
 
-Still pending: live Google OAuth and Mongo verification, production index rollout, legacy-session policy, Temple chat abuse/rate-limit verification, global abuse controls, provider/model correctness, real fare/place validation, full persistence journeys, staging operations, and GitHub write access.
+Still pending: live Google OAuth and Mongo verification, production index rollout, legacy-session policy, Temple chat abuse/rate-limit verification, global abuse controls, provider/model correctness, real fare/place validation, full persistence journeys, staging operations, and deployment of the latest local correction.
 
 Can the current changes be safely pushed? **Not immediately and not to production.** After intentional file review, a successful full build/test run, GitHub authentication repair, and staging gates, they are appropriate for a development branch review.
+
+## Post-screenshot temple identity correction
+
+The supplied screenshot showed a Guruvayur Sree Krishna Temple conversation returning unrelated Vilwadrinatha Temple history. The root cause was the Wikipedia resolver allowing a temple candidate to pass solely on broad locality/district overlap, even with zero meaningful name overlap. `server/services/wikipediaService.js` now requires the existing temple name-similarity threshold for temple candidates; locality can improve confidence but cannot establish identity by itself.
+
+`server/tests/wikipediaIdentity.test.js` reproduces and prevents the regression with mocked Wikipedia responses. The full backend suite now passes **49/49**. A live Wikipedia lookup was attempted but DNS access to `en.wikipedia.org` was unavailable in this environment, so production source resolution remains staging-dependent. The correction is currently local and must be committed, pushed, and redeployed before the browser behavior changes.
 
