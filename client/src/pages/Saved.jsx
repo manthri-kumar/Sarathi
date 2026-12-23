@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import Navbar from "../components/Navbar/Navbar";
 import Sidebar from "../components/Sidebar/Sidebar";
+import { API_URL } from "../config";
 import "../pages/saved.css";
 
 const Saved = () => {
   const [savedTrips, setSavedTrips] = useState([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const API_BASE = process.env.REACT_APP_API_URL || "https://sarathi-backend-7u0y.onrender.com";
+  const API_BASE = API_URL;
   const token = localStorage.getItem("token");
 
   useEffect(() => {

@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
-const protect = (req, res, next) => {
+const protect = async (req, res, next) => {
   let token;
 
   if (
@@ -16,18 +16,20 @@ const protect = (req, res, next) => {
         return res.status(401).json({ message: "Not authorized" });
       }
 
-      req.user = decoded;   // contains id
-      // Tokens issued after the session-version rollout are checked against
-      // the account record. Legacy id-only tokens remain compatible until the
-      // account is reset; a reset increments the version and invalidates all
-      // versioned sessions without requiring a mass logout.
-      if (decoded.sv === undefined) return next();
-      return User.findById(decoded.id).select("sessionVersion").then((user) => {
-        if (!user || (user.sessionVersion || 0) !== decoded.sv) {
-          return res.status(401).json({ message: "Session expired" });
-        }
-        return next();
-      }).catch(() => res.status(401).json({ message: "Not authorized" }));
+      // Tokens issued before sessionVersion existed represent version 0. They
+      // must still be checked against the account so password resets revoke
+      // those sessions too.
+      const tokenVersion = decoded.sv === undefined ? 0 : decoded.sv;
+      if (!Number.isInteger(tokenVersion) || tokenVersion < 0) {
+        return res.status(401).json({ message: "Not authorized" });
+      }
+
+      const user = await User.findById(decoded.id).select("sessionVersion");
+      if (!user || (user.sessionVersion || 0) !== tokenVersion) {
+        return res.status(401).json({ message: "Session expired" });
+      }
+      req.user = decoded;
+      return next();
 
     } catch (error) {
       return res.status(401).json({ message: "Not authorized" });

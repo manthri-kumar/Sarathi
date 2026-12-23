@@ -3,9 +3,10 @@ import { useNavigate } from "react-router-dom";
 import axiosInstance from "axios";
 import ChatPanel from "../components/ChatPanel/ChatPanel";
 import Sidebar from "../components/Sidebar/Sidebar";
+import { API_URL } from "../config";
 import "./TempleExplorer.css";
 
-const API_BASE = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API_BASE = API_URL;
 
 /* ─── Custom Font Awesome Gopuram SVG Asset Component ─── */
 const GopuramIcon = ({ size = 18, color = "currentColor" }) => (

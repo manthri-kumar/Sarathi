@@ -3,6 +3,8 @@ import axios from "axios";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
 import "./profile.css";
+import { API_URL } from "../config";
+import { getProfileCounts } from "../services/profileCounts";
 
 const Profile = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -37,18 +39,18 @@ const loadProfile = useCallback(async () => {
     });
 
    const tripRes = await axios.get(
-  "https://sarathi-backend-7u0y.onrender.com/api/trips",
+      `${API_URL}/api/trips`,
   { headers }
 );
-
-    setTripCount(tripRes.data.length);
 
     const savedRes = await axios.get(
-  "https://sarathi-backend-7u0y.onrender.com/api/saved",
+      `${API_URL}/api/saved`,
   { headers }
 );
 
-    setSavedCount(savedRes.data.length);
+    const counts = getProfileCounts(tripRes.data, savedRes.data);
+    setTripCount(counts.trips);
+    setSavedCount(counts.saved);
 
   } catch (err) {
     console.log(err);

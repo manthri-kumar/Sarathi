@@ -168,11 +168,7 @@ exports.login = async (req, res) => {
     const normEmail = email.toLowerCase().trim();
     if (!EMAIL_RE.test(normEmail)) return res.status(400).json({ message: "Invalid credentials" });
     const user = await User.findOne({ email: normEmail });
-    if (!user) {
-      return res.status(400).json({ message: "User not found" });
-    }
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
+    if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(400).json({ message: "Invalid credentials" });
     }
     const token = jwt.sign({ id: String(user._id), sv: user.sessionVersion || 0 }, process.env.JWT_SECRET, { expiresIn: "7d", algorithm: "HS256" });
@@ -190,6 +186,7 @@ exports.login = async (req, res) => {
    GOOGLE LOGIN (verified Google Identity Services ID token)
 ═══════════════════════════════════════════════════════════════════════ */
 exports.googleLogin = async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const { credential, challenge } = req.body || {};
     const identity = await verifyGoogleCredential({ credential, challenge });
@@ -204,14 +201,19 @@ exports.googleLogin = async (req, res) => {
     });
   } catch (error) {
     if (error.code === "GOOGLE_CREDENTIAL_INVALID" || error.code === "GOOGLE_SIGN_IN_UNAVAILABLE") {
+      console.warn("Google sign-in rejected", { code: error.code, reason: error.reason || "unavailable" });
       return res.status(error.status).json({ code: error.code, message: error.code === "GOOGLE_CREDENTIAL_INVALID" ? "Invalid Google credential." : "Google sign-in is unavailable." });
     }
-    console.error("googleLogin error:", error.message);
+    if (error.code === "GOOGLE_ACCOUNT_CONFLICT" || error.code === "GOOGLE_ADDITIONAL_VERIFICATION_REQUIRED") {
+      return res.status(error.status).json({ code: error.code, message: "This Google account requires additional verification." });
+    }
+    console.error("Google sign-in failed", { code: "GOOGLE_SIGN_IN_ERROR" });
     return res.status(500).json({ message: "Google login failed" });
   }
 };
 
 exports.googleChallenge = async (_req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     return res.json(await createGoogleChallenge());
   } catch (error) {

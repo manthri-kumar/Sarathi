@@ -3,6 +3,7 @@ const RateLimitCounter = require("../models/RateLimitCounter");
 
 const WINDOW_MS = 15 * 60 * 1000;
 const LIMITS = {
+  login: 5,
   send: 5,
   verify: 12,
   reset: 8,
@@ -45,7 +46,10 @@ const recoveryRateLimit = (scope) => async (req, res, next) => {
     const blocked = checks.find((result) => !result.allowed);
     if (blocked) {
       res.set("Retry-After", String(blocked.retryAfter));
-      return res.status(429).json({ message: "Too many recovery requests. Please try again later." });
+      const message = scope === "login"
+        ? "Too many login attempts. Please try again later."
+        : "Too many recovery requests. Please try again later.";
+      return res.status(429).json({ message });
     }
     return next();
   } catch (error) {

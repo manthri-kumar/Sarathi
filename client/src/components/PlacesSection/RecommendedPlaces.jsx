@@ -4,10 +4,9 @@ import { useNavigate } from "react-router-dom";
 
 import "./RecommendedPlaces.css";
 import img1 from "../../assets/Hero/img1.png";
+import { API_URL } from "../../config";
 
-const API_BASE =
-  process.env.REACT_APP_API_URL ||
-  "https://sarathi-backend-7u0y.onrender.com";
+const API_BASE = API_URL;
 
 const CARDS_PER_SLIDE_DESKTOP = 5;
 const CARDS_MOBILE = 4;

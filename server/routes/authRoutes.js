@@ -3,7 +3,7 @@ const router = express.Router();
 const { recoveryRateLimit } = require("../middleware/recoveryRateLimit");
 
 const {
-  signup, login, googleLogin, googleChallenge,
+  login, googleLogin, googleChallenge,
   sendOtp, resendOtp, verifyOtp,
   sendForgotOtp, verifyForgotOtp, resetPassword,
 } = require("../controllers/authController");
@@ -18,9 +18,8 @@ router.post("/forgot-password/send-otp", recoveryRateLimit("send"), sendForgotOt
 router.post("/forgot-password/verify-otp", recoveryRateLimit("verify"), verifyForgotOtp);
 router.post("/forgot-password/reset", recoveryRateLimit("reset"), resetPassword);
 
-// Unchanged
-router.post("/signup", signup);
-router.post("/login", login);
+// Login attempts use the same shared Mongo-backed limiter as recovery.
+router.post("/login", recoveryRateLimit("login"), login);
 router.post("/google", googleLogin);
 router.get("/google/challenge", googleChallenge);
 

@@ -1,12 +1,14 @@
 // src/components/Auth/AuthPage.jsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import "./Auth.css";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import googleLogo   from "../../assets/google.png";
 import sarathiLogo  from "../../assets/sarathi-logo.png";
+import { API_URL } from "../../config";
+import GoogleSignInButton from "./GoogleSignInButton";
+import { exchangeGoogleCredential } from "./googleSignIn";
 
-const API_BASE = "https://sarathi-backend-7u0y.onrender.com";
+const API_BASE = API_URL;
 
 /* ─────────────────────────────────────────────────────────────────────
    Forgot-password sub-steps
@@ -79,9 +81,11 @@ function AuthPage() {
     return () => clearInterval(t);
   }, [fpResendIn]);
 
-  const handleGoogleCredential = async (response, challenge) => {
+  const handleGoogleCredential = useCallback(async (response, challenge) => {
+    setGoogleError(null);
+    setIsGoogleRedirect(true);
     try {
-      const backendRes = await axios.post(`${API_BASE}/api/auth/google`, { credential: response.credential, challenge });
+      const backendRes = await exchangeGoogleCredential(API_BASE, response, challenge);
       localStorage.setItem("token", backendRes.data.token);
       localStorage.setItem("user", JSON.stringify(backendRes.data.user));
       navigate("/dashboard", { replace: true });
@@ -89,20 +93,7 @@ function AuthPage() {
       setIsGoogleRedirect(false);
       setGoogleError(err.response?.data?.message || "Google sign-in failed");
     }
-  };
-  const handleGoogleClick = async () => {
-    setGoogleError(null);
-    setIsGoogleRedirect(true);
-    try {
-      const { data } = await axios.get(`${API_BASE}/api/auth/google/challenge`);
-      if (!window.google?.accounts?.id) throw new Error("Google sign-in is unavailable");
-      window.google.accounts.id.initialize({ client_id: process.env.REACT_APP_GOOGLE_CLIENT_ID, nonce: data.nonce, callback: (response) => handleGoogleCredential(response, data.challenge) });
-      window.google.accounts.id.prompt();
-    } catch (err) {
-      setIsGoogleRedirect(false);
-      setGoogleError(err.response?.data?.message || err.message);
-    }
-  };
+  }, [navigate]);
 
   /* ── Login / Signup submit (unchanged) ── */
   const handleSubmit = async (e) => {
@@ -514,14 +505,7 @@ function AuthPage() {
 
           <div className="divider"><span>Or login with</span></div>
 
-          <button
-            className="google-icon-btn"
-            type="button"
-            onClick={handleGoogleClick}
-            aria-label="Continue with Google"
-          >
-            <img src={googleLogo} alt="google" />
-          </button>
+          <GoogleSignInButton apiBase={API_BASE} onCredential={handleGoogleCredential} />
 
           <p className="switch-text">
             {isLogin ? (

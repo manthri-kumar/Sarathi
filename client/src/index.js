@@ -4,6 +4,9 @@ import './index.css';
 import App from './App';
 import "./i18n";
 import reportWebVitals from './reportWebVitals';
+import { loadGoogleMaps } from './services/googleMapsScript';
+
+loadGoogleMaps(process.env.REACT_APP_GOOGLE_MAPS_KEY);
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

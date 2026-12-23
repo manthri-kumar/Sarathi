@@ -24,19 +24,6 @@ const { research }                         = require("../services/researchServic
 const GOOGLE_PLACES_KEY = process.env.GOOGLE_PLACES_KEY;
 const PLACES_BASE       = "https://maps.googleapis.com/maps/api/place";
 
-/* ── Startup diagnostic ──────────────────────────────────────── */
-(async () => {
-  try {
-    const test = await axios.get(`${PLACES_BASE}/nearbysearch/json`, {
-      params: { location: "17.6868,83.2185", radius: 1000, type: "hindu_temple", key: GOOGLE_PLACES_KEY },
-    });
-    console.log("[DIAG] Places API status:", test.data.status);
-    console.log("[DIAG] Result count:",      test.data.results?.length ?? 0);
-  } catch (e) {
-    console.error("[DIAG] Places API error:", e.message);
-  }
-})();
-
 /* ── Shape helper ────────────────────────────────────────────── */
 const shapePlace = (place) => ({
   id:           place.place_id,

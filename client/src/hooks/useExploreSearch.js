@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { API_URL } from "../config";
 
-const API_BASE = "https://sarathi-backend-7u0y.onrender.com";
+const API_BASE = API_URL;
 const DEBOUNCE_MS = 500;
 
 export function useExploreSearch() {

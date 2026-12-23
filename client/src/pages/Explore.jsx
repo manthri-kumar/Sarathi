@@ -12,11 +12,11 @@ import FoodSection from "../components/FoodSection/FoodSection";
 
 import { useTranslation } from "react-i18next";
 import { useExploreSearchContext } from "./ExploreSearchContext";
+import { API_URL } from "../config";
 
 import "./Explore.css";
 
-const API_BASE =
-  "https://sarathi-backend-7u0y.onrender.com";
+const API_BASE = API_URL;
 
 const Explore = () => {
   const { t } = useTranslation();

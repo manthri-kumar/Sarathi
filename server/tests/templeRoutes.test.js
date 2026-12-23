@@ -9,6 +9,7 @@ process.env.GROQ_API_KEY = "test-only-placeholder";
 
 const templeRouter = require("../routes/templeRoutes");
 const protect = require("../middleware/authMiddleware");
+const User = require("../models/User");
 
 process.env.JWT_SECRET = "temple-route-test-secret";
 
@@ -21,7 +22,7 @@ test("Temple chat route includes authentication before the controller", () => {
   assert.equal(chatLayer.route.stack.at(-1).handle.name, "templeChat");
 });
 
-test("unauthenticated Temple chat requests are rejected by the auth guard", () => {
+test("unauthenticated Temple chat requests are rejected by the auth guard", async () => {
   let statusCode;
   let nextCalled = false;
   const req = { headers: {} };
@@ -30,13 +31,13 @@ test("unauthenticated Temple chat requests are rejected by the auth guard", () =
     json() { return this; },
   };
 
-  protect(req, res, () => { nextCalled = true; });
+  await protect(req, res, () => { nextCalled = true; });
 
   assert.equal(statusCode, 401);
   assert.equal(nextCalled, false);
 });
 
-test("authenticated Temple chat requests pass the existing session guard", () => {
+test("authenticated Temple chat requests pass the existing session guard", async () => {
   let nextCalled = false;
   const token = jwt.sign({ id: "temple-user-1" }, process.env.JWT_SECRET, {
     algorithm: "HS256",
@@ -48,7 +49,13 @@ test("authenticated Temple chat requests pass the existing session guard", () =>
     json() { return this; },
   };
 
-  protect(req, res, () => { nextCalled = true; });
+  const original = User.findById;
+  User.findById = () => ({ select: async () => ({ sessionVersion: 0 }) });
+  try {
+    await protect(req, res, () => { nextCalled = true; });
+  } finally {
+    User.findById = original;
+  }
 
   assert.equal(nextCalled, true);
   assert.equal(req.user.id, "temple-user-1");

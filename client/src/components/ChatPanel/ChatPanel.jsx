@@ -3,9 +3,7 @@ import "./ChatPanel.css";
 import MessageFormatter from "./MessageFormatter";
 import { API_URL } from "../../config";
 
-const API_BASE =
-  process.env.REACT_APP_API_URL ||
-  API_URL;
+const API_BASE = API_URL;
 
 const TEMPLE_QUICK_ACTIONS = [
   "What is special about this temple?",

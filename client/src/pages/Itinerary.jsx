@@ -3,9 +3,11 @@ import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar/Navbar";
 import Sidebar from "../components/Sidebar/Sidebar";
 import { createTripConfirmationNotification, createDraftSavedNotification } from "../services/notificationService";
+import { API_URL } from "../config";
+import { buildTripPayload } from "../services/tripPayload";
 import "./Itinerary.css";
 
-const API_BASE = process.env.REACT_APP_API_URL || "https://sarathi-backend-7u0y.onrender.com";
+const API_BASE = API_URL;
 const GOOGLE_KEY = process.env.REACT_APP_GOOGLE_MAPS_KEY || "";
 
 /* ── helpers ── */
@@ -403,7 +405,13 @@ export default function Itinerary() {
   const handleConfirmTrip = async () => {
     try {
       const token = localStorage.getItem("token");
-      const payload = itinerary || { places: planArray, travellers, startDate, endDate };
+      const payload = buildTripPayload({
+        itinerary,
+        places: planArray,
+        travellers,
+        startDate,
+        endDate,
+      });
       const response = await fetch(`${API_BASE}/api/trips`, {
         method:  "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

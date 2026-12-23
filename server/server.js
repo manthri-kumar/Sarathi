@@ -26,6 +26,7 @@ const recommendationRoutes = require("./routes/recommendationRoutes");
 const geocodeRoutes = require("./routes/geocode");
 const foodRoutes = require("./routes/foodRoutes");
 const researchRoutes = require("./routes/researchRoutes");
+const healthRoutes = require("./routes/health");
 
 connectDB();
 
@@ -34,6 +35,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+app.use(healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/places", placesRoutes);
 app.use("/api/itinerary", itineraryRoutes);
