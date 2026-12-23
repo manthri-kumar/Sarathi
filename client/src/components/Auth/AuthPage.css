@@ -1,0 +1,438 @@
+/* The authentication page keeps its own styles so other Sarathi pages are unaffected. */
+.sarathi-auth {
+  --u: clamp(.82px, .059vw, 1.12px);
+  --mint: #39ed62;
+  --text: #f6f8f6;
+  --muted: #b7c4c5;
+  --line: rgba(171, 201, 190, .19);
+  display: grid;
+  grid-template-columns: minmax(0, 56.5fr) minmax(0, 43.5fr);
+  min-height: 100svh;
+  height: auto;
+  color: var(--text);
+  background: #030d08;
+  font-family: "Poppins", system-ui, sans-serif;
+}
+
+.sarathi-auth *, .sarathi-auth *::before, .sarathi-auth *::after {
+  box-sizing: border-box;
+}
+
+.sarathi-auth .left-panel {
+  min-width: 0;
+  min-height: 100svh;
+  padding: 0 clamp(28px, 4.2vw, 84px);
+  background: radial-gradient(ellipse at 20% 12%, #062211 0%, #03140a 32%, #020d07 68%, #031108 100%);
+  overflow: hidden;
+}
+
+.sarathi-auth .lp-bg { overflow: hidden; }
+.sarathi-auth .lp-glow {
+  width: 32%;
+  height: 19%;
+  top: 0;
+  right: 6%;
+  left: auto;
+  background: none;
+  filter: none;
+  border: 0;
+  border-radius: 0;
+  animation: none;
+}
+.sarathi-auth .lp-mesh {
+  background: radial-gradient(ellipse at 12% 70%, rgba(8, 59, 31, .26), transparent 62%);
+}
+.sarathi-auth .lp-grid {
+  opacity: .12;
+  background-image: linear-gradient(rgba(65, 143, 91, .45) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(65, 143, 91, .45) 1px, transparent 1px);
+  background-size: 38px 38px;
+  mask-image: radial-gradient(ellipse at 32% 36%, #000 10%, transparent 74%);
+  -webkit-mask-image: radial-gradient(ellipse at 32% 36%, #000 10%, transparent 74%);
+}
+.sarathi-auth .lp-particles span {
+  background: #2bc760;
+  opacity: .52;
+  filter: none;
+  animation: none;
+}
+.sarathi-auth .left-top {
+  position: absolute;
+  top: 5.2vh;
+  left: clamp(28px, 4.2vw, 84px);
+  gap: calc(12 * var(--u));
+}
+.sarathi-auth .left-top .brand-mark {
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  filter: none;
+  transform: none;
+}
+.sarathi-auth .left-brand-name {
+  color: #fff;
+  font-size: calc(30 * var(--u));
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+.sarathi-auth .left-content {
+  min-width: 0;
+  width: 100%;
+  padding: 2vh 0 0;
+  justify-content: center;
+  align-items: flex-start;
+}
+.sarathi-auth .hero-title {
+  margin: 0 0 calc(24 * var(--u));
+  font: 700 clamp(32px, 3.58vw, 68px)/1.12 "Poppins", system-ui, sans-serif;
+  letter-spacing: -.04em;
+  color: #f8f9f7;
+  white-space: nowrap;
+}
+.sarathi-auth .hero-grad {
+  position: relative;
+  display: inline-block;
+  color: var(--mint);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+.sarathi-auth .hero-grad::after {
+  content: "";
+  position: absolute;
+  left: 48%;
+  right: 3%;
+  bottom: -.13em;
+  height: .13em;
+  background: var(--mint);
+  clip-path: polygon(0 80%, 32% 32%, 68% 10%, 100% 25%, 70% 29%, 37% 64%, 0 100%);
+}
+.sarathi-auth .hero-period { color: #c6f2b4; }
+.sarathi-auth .desc {
+  max-width: calc(580 * var(--u));
+  margin: 0 0 calc(27 * var(--u));
+  color: var(--muted);
+  font-size: calc(20 * var(--u));
+  line-height: 1.48;
+  font-weight: 500;
+}
+.sarathi-auth .explore-btns, .sarathi-auth .auth-btn,
+.sarathi-auth .toggle::before {
+  background: linear-gradient(105deg, #29d951, #40ed64);
+  box-shadow: none;
+}
+.sarathi-auth .explore-btns {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(8 * var(--u));
+  min-width: 0;
+  max-width: none;
+  height: calc(48 * var(--u));
+  margin: 0 0 calc(30 * var(--u));
+  padding: 0 calc(28 * var(--u));
+  border-radius: 999px;
+  color: #04150b;
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+}
+.sarathi-auth .explore-btns:hover, .sarathi-auth .auth-btn:hover {
+  background: #4ff06f;
+  box-shadow: none;
+  transform: none;
+}
+.sarathi-auth .hero-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(20 * var(--u));
+  width: 100%;
+  max-width: calc(735 * var(--u));
+}
+.sarathi-auth .hero-pill {
+  min-width: 0;
+  max-width: none;
+  min-height: calc(96 * var(--u));
+  align-items: flex-start;
+  padding: calc(18 * var(--u)) calc(22 * var(--u)) calc(12 * var(--u));
+  gap: calc(22 * var(--u));
+  border: 1px solid rgba(72, 158, 108, .32);
+  border-radius: calc(16 * var(--u));
+  background: rgba(8, 30, 19, .78);
+  backdrop-filter: none;
+  transition: border-color .18s ease;
+}
+.sarathi-auth .hero-pill:hover {
+  transform: none;
+  border-color: rgba(72, 158, 108, .55);
+  background: rgba(8, 30, 19, .78);
+}
+.sarathi-auth .hp-icon {
+  flex: 0 0 auto;
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  color: var(--mint);
+}
+.sarathi-auth .hp-text h3 {
+  margin: 0;
+  font-size: calc(15 * var(--u));
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.sarathi-auth .hp-text p {
+  margin: calc(4 * var(--u)) 0 0;
+  color: var(--muted);
+  font-size: calc(13.2 * var(--u));
+  line-height: 1.45;
+}
+.sarathi-auth .lp-mountains {
+  height: 23%;
+  min-height: 100px;
+  z-index: 1;
+}
+.sarathi-auth .lp-mountains svg { display: block; width: 100%; height: 100%; }
+
+.sarathi-auth .right-panel {
+  --u: clamp(.85px, .108vh, 1px);
+  position: relative;
+  min-width: 0;
+  min-height: 100svh;
+  padding: calc(clamp(20px, 3.2vh, 48px) + 20px) clamp(18px, 2vw, 42px) clamp(20px, 3.2vh, 48px);
+  background: radial-gradient(ellipse at 48% 55%, #06140c 0%, #030c07 72%);
+}
+.sarathi-auth .right-panel::before {
+  content: "";
+  position: absolute;
+  top: -18px;
+  left: -18px;
+  width: calc(120 * var(--u));
+  height: calc(120 * var(--u));
+  background: #145a31;
+  opacity: .32;
+  mask: url("../../assets/sarathi-sparkle.png") center / contain no-repeat;
+  pointer-events: none;
+}
+.sarathi-auth .auth-brand-heading {
+  width: 100%;
+  margin: 0 0 calc(20 * var(--u));
+  text-align: center;
+}
+.sarathi-auth .auth-brand-heading h1 {
+  margin: 0;
+  color: #fff;
+  font-size: calc(40 * var(--u));
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -.035em;
+}
+.sarathi-auth .auth-brand-heading p {
+  margin: calc(4 * var(--u)) 0 0;
+  color: var(--muted);
+  font-size: calc(18 * var(--u));
+  line-height: 1.45;
+  font-weight: 500;
+}
+.sarathi-auth .auth-card {
+  width: min(100%, calc(490 * var(--u)));
+  max-width: none;
+  padding: calc(30 * var(--u)) calc(42 * var(--u));
+  border: 1px solid rgba(68, 190, 135, .9);
+  border-radius: calc(30 * var(--u));
+  background: rgba(8, 20, 13, .91);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  backdrop-filter: none;
+  color: var(--text);
+  transform: none;
+  transition: none;
+}
+.sarathi-auth .auth-card:hover { transform: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04); }
+.sarathi-auth .auth-card h2 {
+  display: block;
+  margin: 0;
+  font-size: calc(30 * var(--u));
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.035em;
+  color: #fff;
+}
+.sarathi-auth .auth-subtitle {
+  display: block;
+  margin: calc(4 * var(--u)) 0 calc(25 * var(--u));
+  font-size: calc(16 * var(--u));
+  line-height: 1.5;
+  color: var(--muted);
+  font-weight: 500;
+}
+.sarathi-auth .toggle {
+  height: calc(46 * var(--u));
+  margin: 0 0 calc(26 * var(--u));
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(20, 35, 27, .65);
+}
+.sarathi-auth .toggle::before {
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+}
+.sarathi-auth .toggle button {
+  padding: 0;
+  color: #c1ccce;
+  font-size: calc(16 * var(--u));
+  font-weight: 600;
+}
+.sarathi-auth .toggle button.active, .sarathi-auth .toggle button.active:hover {
+  color: #03140a;
+  font-weight: 700;
+}
+.sarathi-auth #auth-form-panel { display: flex; flex-direction: column; gap: calc(14 * var(--u)); }
+.sarathi-auth .auth-field {
+  display: flex;
+  align-items: center;
+  gap: calc(18 * var(--u));
+  height: calc(50 * var(--u));
+  padding: 0 calc(20 * var(--u));
+  border: 1px solid var(--line);
+  border-radius: calc(15 * var(--u));
+  background: rgba(20, 34, 27, .6);
+}
+.sarathi-auth .auth-field:focus-within { border-color: #69d895; }
+.sarathi-auth .auth-field > svg, .sarathi-auth .auth-eye svg {
+  flex: 0 0 auto;
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  color: #c2ced0;
+  stroke-width: 1.8;
+}
+.sarathi-auth .auth-field input {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  color: #fff;
+  font-size: calc(14 * var(--u));
+  font-weight: 500;
+}
+.sarathi-auth .auth-field input::placeholder { color: #c3ced0; opacity: 1; }
+.sarathi-auth .auth-field input:focus { border: 0; background: transparent; box-shadow: none; }
+.sarathi-auth .auth-eye {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border: 0;
+  padding: 3px;
+  margin-right: calc(-3 * var(--u));
+  background: transparent;
+  cursor: pointer;
+}
+.sarathi-auth .auth-btn {
+  height: calc(50 * var(--u));
+  margin: calc(10 * var(--u)) 0 0;
+  border-radius: calc(16 * var(--u));
+  color: #04150b;
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+}
+.sarathi-auth .auth-btn:disabled { opacity: .7; cursor: wait; }
+.sarathi-auth .forgot-row { margin: 0; }
+.sarathi-auth .forgot-link { font-size: calc(14 * var(--u)); color: #83e6a1; }
+.sarathi-auth .divider {
+  margin: calc(18 * var(--u)) 0 calc(14 * var(--u));
+  color: var(--muted);
+  font-size: calc(14 * var(--u));
+  line-height: 1.5;
+}
+.sarathi-auth .divider::before, .sarathi-auth .divider::after {
+  background: rgba(187, 207, 198, .28);
+  margin: 0 calc(12 * var(--u));
+}
+.sarathi-auth .google-signin { min-height: calc(48 * var(--u)); padding: 0; }
+.sarathi-auth .google-signin-slot { display: flex; justify-content: center; }
+.sarathi-auth .switch-text {
+  margin: calc(18 * var(--u)) 0 0;
+  font-size: calc(14 * var(--u));
+  line-height: 1.5;
+  color: var(--muted);
+}
+.sarathi-auth .switch-action { color: var(--mint); font-weight: 700; }
+.sarathi-auth .trust-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(14 * var(--u));
+  margin: calc(28 * var(--u)) calc(-12 * var(--u)) 0;
+  padding: 0;
+  border: 0;
+}
+.sarathi-auth .trust-item {
+  min-width: 0;
+  min-height: calc(76 * var(--u));
+  justify-content: center;
+  gap: calc(7 * var(--u));
+  padding: calc(8 * var(--u)) calc(4 * var(--u));
+  border: 1px solid var(--line);
+  border-radius: calc(14 * var(--u));
+  background: rgba(20, 34, 27, .55);
+}
+.sarathi-auth .trust-item:hover { transform: none; border-color: var(--line); }
+.sarathi-auth .trust-item svg {
+  width: calc(27 * var(--u));
+  height: calc(27 * var(--u));
+  color: var(--mint);
+  stroke-width: 2;
+}
+.sarathi-auth .trust-item:nth-child(2) svg { color: #ffd04d; fill: #ffd04d; }
+.sarathi-auth .trust-item p {
+  color: #e1e8e5;
+  font-size: max(10px, calc(11.5 * var(--u)));
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.sarathi-auth :is(button, input):focus-visible {
+  outline: 2px solid #a2f4b3;
+  outline-offset: 3px;
+}
+
+@media (min-width: 951px) and (max-width: 1200px) {
+  .sarathi-auth .hero-pills { gap: 8px; }
+  .sarathi-auth .hero-pill { padding: 12px 9px; gap: 8px; }
+  .sarathi-auth .hp-icon { width: 22px; height: 22px; }
+  .sarathi-auth .hp-text h3 { font-size: 12px; white-space: normal; }
+  .sarathi-auth .hp-text p { font-size: 11px; }
+}
+
+@media (max-width: 950px) {
+  .sarathi-auth { grid-template-columns: minmax(0, 1fr); }
+  .sarathi-auth .left-panel { display: none; }
+  .sarathi-auth .right-panel {
+    --u: .94px;
+    min-height: 100svh;
+    justify-content: center;
+    padding: 32px 20px;
+  }
+  .sarathi-auth .right-panel::before { display: none; }
+  .sarathi-auth .auth-card { width: min(100%, 460px); }
+}
+
+@media (max-width: 480px) {
+  .sarathi-auth .right-panel { --u: .9px; justify-content: flex-start; padding: 26px 16px; }
+  .sarathi-auth .auth-brand-heading { margin-bottom: 18px; }
+  .sarathi-auth .auth-card { padding: 24px 20px; border-radius: 23px; }
+  .sarathi-auth .auth-card h2 { font-size: 25px; }
+  .sarathi-auth .auth-subtitle { font-size: 13px; margin-bottom: 20px; }
+  .sarathi-auth .trust-row { margin-left: 0; margin-right: 0; gap: 6px; }
+  .sarathi-auth .trust-item { min-height: 62px; }
+  .sarathi-auth .trust-item p { font-size: 10px; }
+  .sarathi-auth .trust-item p { white-space: normal; }
+}
+
+@media (max-height: 720px) and (min-width: 951px) {
+  .sarathi-auth .right-panel { padding-top: 18px; padding-bottom: 18px; }
+}

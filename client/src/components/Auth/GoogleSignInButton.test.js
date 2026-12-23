@@ -33,6 +33,33 @@ test("renders the Google button with the server nonce and forwards the ID creden
   expect(onCredential).toHaveBeenCalledWith({ credential: "id-token" }, "signed-challenge");
 });
 
+test("resizes the official button without requesting a new challenge", async () => {
+  const originalObserver = global.ResizeObserver;
+  const disconnect = jest.fn();
+  let resize;
+  let width = 350;
+  global.ResizeObserver = class {
+    constructor(callback) { resize = callback; }
+    observe() {}
+    disconnect() { disconnect(); }
+  };
+  try {
+    const { container, unmount } = render(<GoogleSignInButton apiBase="https://api.example" onCredential={jest.fn()} />);
+    Object.defineProperty(container.querySelector(".google-signin-slot"), "clientWidth", { get: () => width });
+    await waitFor(() => expect(window.google.accounts.id.renderButton).toHaveBeenCalled());
+    expect(window.google.accounts.id.renderButton.mock.calls[0][1].width).toBe("350");
+    width = 270;
+    act(() => resize());
+    expect(window.google.accounts.id.renderButton.mock.calls[1][1].width).toBe("270");
+    expect(window.google.accounts.id.initialize).toHaveBeenCalledTimes(1);
+    expect(axios.get).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    global.ResizeObserver = originalObserver;
+  }
+});
+
 test("retries after a challenge failure without falling back to userinfo", async () => {
   axios.get.mockRejectedValueOnce(new Error("unavailable"));
   render(<GoogleSignInButton apiBase="https://api.example" onCredential={jest.fn()} />);

@@ -1,6 +1,8 @@
 // src/components/Auth/AuthPage.jsx
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { ArrowRight, BarChart3, CalendarDays, Eye, EyeOff, LockKeyhole, Mail, MapPin, ShieldCheck, UserRound, Zap } from "lucide-react";
 import "./Auth.css";
+import "./AuthPage.css";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import sarathiLogo  from "../../assets/sarathi-logo.png";
@@ -20,6 +22,18 @@ const FP_STEP = {
   SUCCESS:  "success",  // done
 };
 
+const FEATURES = [
+  { icon: CalendarDays, title: "Smart Itineraries", description: "AI-built travel plans" },
+  { icon: MapPin, title: "Hidden Gems", description: "Discover unseen places" },
+  { icon: BarChart3, title: "Live Updates", description: "Real-time travel insights" },
+];
+
+const TRUST_ITEMS = [
+  { icon: LockKeyhole, title: "Secure & Private" },
+  { icon: Zap, title: "Fast & Reliable" },
+  { icon: ShieldCheck, title: "Trusted by Travelers" },
+];
+
 function AuthPage() {
   /* ── Existing state (unchanged) ── */
   const [isLogin,          setIsLogin]          = useState(false);
@@ -27,8 +41,8 @@ function AuthPage() {
   const [signupLoading,    setSignupLoading]    = useState(false);
   const [isGoogleRedirect, setIsGoogleRedirect] = useState(false);
   const [googleError,      setGoogleError]      = useState(null);
-  const [showSplash,       setShowSplash]       = useState(false);
-  const [splashFadingOut,  setSplashFadingOut]  = useState(false);
+  const [authError,        setAuthError]        = useState("");
+  const [showPassword,     setShowPassword]     = useState(false);
 
   /* ── Signup OTP modal state (unchanged) ── */
   const [showOtp,    setShowOtp]    = useState(false);
@@ -53,19 +67,33 @@ function AuthPage() {
 
   const navigate    = useNavigate();
   const fpOtpRefs   = useRef([]);           // refs for the 6 forgot-pw OTP boxes
+  const authCardRef = useRef(null);
+  const usernameRef = useRef(null);
+  const tabRefs = useRef([]);
 
-  /* ── Splash: mobile/tablet, once per session (unchanged) ── */
-  useEffect(() => {
-    const isMobileOrTablet = window.matchMedia("(max-width: 1024px)").matches;
-    const seen = sessionStorage.getItem("sarathi_splash_seen");
-    if (isMobileOrTablet && !seen && !isGoogleRedirect) {
-      setShowSplash(true);
-      sessionStorage.setItem("sarathi_splash_seen", "true");
-      const fadeTimer  = setTimeout(() => setSplashFadingOut(true), 3200);
-      const removeTimer = setTimeout(() => setShowSplash(false), 4100);
-      return () => { clearTimeout(fadeTimer); clearTimeout(removeTimer); };
-    }
-  }, [isGoogleRedirect]);
+  const switchAuthMode = (login) => {
+    setIsLogin(login);
+    setShowPassword(false);
+    setAuthError("");
+    setGoogleError(null);
+  };
+
+  const handleTabKey = (event, index) => {
+    let next;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") next = 1 - index;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = 1;
+    else return;
+    event.preventDefault();
+    switchAuthMode(next === 1);
+    tabRefs.current[next]?.focus();
+  };
+
+  const startSignup = () => {
+    switchAuthMode(false);
+    authCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    requestAnimationFrame(() => usernameRef.current?.focus({ preventScroll: true }));
+  };
 
   /* ── Signup OTP resend countdown (unchanged) ── */
   useEffect(() => {
@@ -98,7 +126,9 @@ function AuthPage() {
   /* ── Login / Signup submit (unchanged) ── */
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setAuthError("");
     if (isLogin) {
+      setSignupLoading(true);
       try {
         const res = await axios.post(
           `${API_BASE}/api/auth/login`,
@@ -108,13 +138,15 @@ function AuthPage() {
         localStorage.setItem("user", JSON.stringify(res.data.user));
         navigate("/dashboard");
       } catch (err) {
-        alert(err.response?.data?.message || "Error");
+        setAuthError(err.response?.data?.message || "Could not log in. Please try again.");
+      } finally {
+        setSignupLoading(false);
       }
       return;
     }
     // Signup → send OTP
     if (!form.username || !form.email || !form.password) {
-      alert("Please fill all fields");
+      setAuthError("Please fill all fields");
       return;
     }
     setSignupLoading(true);
@@ -126,7 +158,7 @@ function AuthPage() {
       setResendIn(60);
       setShowOtp(true);
     } catch (err) {
-      alert(err.response?.data?.message || "Could not send verification code");
+      setAuthError(err.response?.data?.message || "Could not send verification code");
     } finally {
       setSignupLoading(false);
     }
@@ -353,26 +385,6 @@ function AuthPage() {
     );
   }
 
-  /* ── Render: Splash (unchanged) ── */
-  if (showSplash) {
-    return (
-      <div className={`splash-screen ${splashFadingOut ? "splash-out" : "splash-in"}`}>
-        <div className="splash-bg" />
-        <div className="splash-center">
-          <h1 className="splash-title">Sarathi</h1>
-          <p className="splash-sub">Your Journey, Our Guidance</p>
-        </div>
-        <button
-          className="splash-skip"
-          onClick={() => {
-            setSplashFadingOut(true);
-            setTimeout(() => setShowSplash(false), 500);
-          }}
-        />
-      </div>
-    );
-  }
-
   const BrandMark = (
     <img src={sarathiLogo} alt="Sarathi Logo" className="brand-mark" />
   );
@@ -381,12 +393,26 @@ function AuthPage() {
      MAIN RENDER
   ════════════════════════════════════════════════════════════════════ */
   return (
-    <div className="main-container auth-fade-in">
+    <div className="main-container sarathi-auth">
 
       {/* ── LEFT PANEL (unchanged) ── */}
       <div className="left-panel">
         <div className="lp-bg" aria-hidden="true">
-          <div className="lp-glow" />
+          <svg className="lp-glow" viewBox="0 0 400 190" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="auth-top-fill" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0%" stopColor="#0c4222" stopOpacity="0" />
+                <stop offset="55%" stopColor="#0c4222" stopOpacity=".45" />
+                <stop offset="100%" stopColor="#0c4222" stopOpacity=".6" />
+              </linearGradient>
+              <linearGradient id="auth-top-line">
+                <stop offset="0%" stopColor="#248b47" stopOpacity="0" />
+                <stop offset="100%" stopColor="#248b47" stopOpacity=".65" />
+              </linearGradient>
+            </defs>
+            <path d="M0 190 C95 75 230 95 320 0 L400 0 L0 0Z" fill="url(#auth-top-fill)" />
+            <path d="M0 190 C95 75 230 95 320 0" fill="none" stroke="url(#auth-top-line)" />
+          </svg>
           <div className="lp-mesh" />
           <div className="lp-grid" />
           <div className="lp-particles">
@@ -395,11 +421,11 @@ function AuthPage() {
         </div>
         <div className="left-top">
           <span className="left-logo">{BrandMark}</span>
-          <h1>Sarathi</h1>
+          <span className="left-brand-name">Sarathi</span>
         </div>
         <div className="left-content">
           <h2 className="hero-title">
-            Plan Smarter. <span className="hero-grad">Travel Better.</span>
+            Plan Smarter. <span className="hero-grad">Travel Better<span className="hero-period">.</span></span>
           </h2>
           <p className="desc">
             Sarathi is a travel companion that helps users discover temples, attractions,
@@ -409,44 +435,44 @@ function AuthPage() {
           <button
             className="explore-btns"
             type="button"
-            onClick={() => setIsLogin(false)}
+            onClick={startSignup}
           >
-            Create Your Account →
+            Create Your Account <ArrowRight aria-hidden="true" size={18} strokeWidth={2.5} />
           </button>
           <div className="hero-pills">
-            <div className="hero-pill"><span className="hp-icon"></span><div className="hp-text"><h4>Smart Itineraries</h4><p>AI-built travel plans</p></div></div>
-            <div className="hero-pill"><span className="hp-icon"></span><div className="hp-text"><h4>Hidden Gems</h4><p>Discover unseen places</p></div></div>
-            <div className="hero-pill"><span className="hp-icon"></span><div className="hp-text"><h4>Live Updates</h4><p>Real-time travel insights</p></div></div>
+            {FEATURES.map(({ icon: Icon, title, description }) => (
+              <div className="hero-pill" key={title}>
+                <Icon className="hp-icon" aria-hidden="true" strokeWidth={2} />
+                <div className="hp-text"><h3>{title}</h3><p>{description}</p></div>
+              </div>
+            ))}
           </div>
         </div>
         <div className="lp-mountains" aria-hidden="true">
-          <svg className="lp-mtn lp-mtn-3" viewBox="0 0 1440 320" preserveAspectRatio="none"><path fill="#06140d" d="M0,200 L180,130 L340,190 L520,110 L720,180 L920,120 L1140,190 L1320,140 L1440,180 L1440,320 L0,320 Z" /></svg>
-          <svg className="lp-mtn lp-mtn-2" viewBox="0 0 1440 320" preserveAspectRatio="none"><path fill="#040c08" d="M0,240 L200,180 L420,235 L640,170 L860,235 L1080,175 L1280,235 L1440,195 L1440,320 L0,320 Z" /></svg>
-          <svg className="lp-mtn lp-mtn-1" viewBox="0 0 1440 320" preserveAspectRatio="none"><path fill="#010402" d="M0,275 L240,215 L470,270 L700,205 L920,270 L1140,215 L1360,270 L1440,240 L1440,320 L0,320 Z" /></svg>
+          <svg viewBox="0 0 1000 180" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="auth-wave-line">
+                <stop offset="0%" stopColor="#279645" />
+                <stop offset="52%" stopColor="#16552d" />
+                <stop offset="100%" stopColor="#082015" />
+              </linearGradient>
+            </defs>
+            <path d="M0 93 C80 75 126 29 175 43 S275 86 340 79 S430 104 510 91 S580 58 645 75 S725 31 785 48 S911 91 1000 65 L1000 180 L0 180Z" fill="#052015" />
+            <path d="M0 106 C80 86 135 34 180 46 S265 80 335 83 S468 132 565 119 S715 54 775 66 S868 35 925 57 S977 71 1000 68 L1000 180 L0 180Z" fill="#061a11" stroke="url(#auth-wave-line)" strokeWidth="1" />
+            <path d="M0 120 C105 103 170 80 238 94 S357 130 465 135 S586 115 655 99 S751 74 815 81 S920 95 1000 78 L1000 180 L0 180Z" fill="#05120c" />
+          </svg>
         </div>
       </div>
 
       {/* ── RIGHT PANEL ── */}
       <div className="right-panel">
 
-        {/* ── MOBILE-ONLY BRANDING ──────────────────────────────────
-            Hidden on desktop purely via CSS (.mobile-hero { display:none })
-            and only enabled inside the existing ≤768px breakpoint.
-            Reuses the existing Sarathi logo asset. Purely
-            presentational — no new state, handlers, or logic. ── */}
-        <div className="mobile-hero">
-          <img src={sarathiLogo} alt="" className="mobile-bg-symbol" />
-
-          <div className="mobile-hero-brand">
-            <span>Sarathi</span>
-          </div>
-
-          <div className="mobile-hero-copy">
-            <h1 className="mobile-hero-title">Your New Journey Begins Here</h1>
-          </div>
+        <div className="auth-brand-heading">
+          <h1>Sarathi</h1>
+          <p>Your New Journey Begins Here</p>
         </div>
 
-        <div className="auth-card">
+        <div className="auth-card" ref={authCardRef}>
           <h2>{isLogin ? "Welcome Back" : "Welcome to Sarathi"}</h2>
           <p className="auth-subtitle">
             {isLogin ? "Sign in to continue" : "Create your account to get started"}
@@ -456,39 +482,40 @@ function AuthPage() {
             <div className="auth-error-banner" role="alert"> {googleError}</div>
           )}
 
-          <div className="toggle">
-            <button className={!isLogin ? "active" : ""} onClick={() => setIsLogin(false)}>
+          <div className="toggle" role="tablist" aria-label="Authentication">
+            <button type="button" role="tab" id="signup-tab" aria-controls="auth-form-panel" aria-selected={!isLogin} tabIndex={isLogin ? -1 : 0} ref={(el) => { tabRefs.current[0] = el; }} className={!isLogin ? "active" : ""} onKeyDown={(e) => handleTabKey(e, 0)} onClick={() => switchAuthMode(false)}>
               Sign Up
             </button>
-            <button className={isLogin ? "active" : ""} onClick={() => setIsLogin(true)}>
+            <button type="button" role="tab" id="login-tab" aria-controls="auth-form-panel" aria-selected={isLogin} tabIndex={isLogin ? 0 : -1} ref={(el) => { tabRefs.current[1] = el; }} className={isLogin ? "active" : ""} onKeyDown={(e) => handleTabKey(e, 1)} onClick={() => switchAuthMode(true)}>
               Log In
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} autoComplete="off">
+          {authError && <div className="auth-error-banner" role="alert">{authError}</div>}
+
+          <form id="auth-form-panel" role="tabpanel" aria-labelledby={isLogin ? "login-tab" : "signup-tab"} onSubmit={handleSubmit}>
             {!isLogin && (
-              <input
-                type="text" placeholder="Username"
-                aria-label="Username"
-                value={form.username} autoComplete="off" readOnly
-                onFocus={(e) => e.target.removeAttribute("readOnly")}
-                onChange={(e) => setForm({ ...form, username: e.target.value })}
-              />
+              <div className="auth-field">
+                <UserRound aria-hidden="true" />
+                <input ref={usernameRef} type="text" placeholder="Username" aria-label="Username" value={form.username} autoComplete="username" required
+                  onChange={(e) => setForm({ ...form, username: e.target.value })} />
+              </div>
             )}
-            <input
-              type="email" placeholder="Email"
-              aria-label="Email"
-              value={form.email} autoComplete="off" readOnly
-              onFocus={(e) => e.target.removeAttribute("readOnly")}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-            />
-            <input
-              type="password" placeholder="Password"
-              aria-label="Password"
-              value={form.password} autoComplete="new-password" readOnly
-              onFocus={(e) => e.target.removeAttribute("readOnly")}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
+            <div className="auth-field">
+              <Mail aria-hidden="true" />
+              <input type="email" placeholder="Email" aria-label="Email" value={form.email} autoComplete="email" required
+                onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+            <div className="auth-field">
+              <LockKeyhole aria-hidden="true" />
+              <input type={showPassword ? "text" : "password"} placeholder="Password" aria-label="Password" value={form.password}
+                autoComplete={isLogin ? "current-password" : "new-password"} required minLength={isLogin ? undefined : 6}
+                onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <button className="auth-eye" type="button" aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>
+                {showPassword ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+              </button>
+            </div>
 
             {isLogin && (
               <div className="forgot-row">
@@ -498,27 +525,27 @@ function AuthPage() {
               </div>
             )}
 
-            <button className="auth-btn" disabled={signupLoading}>
-              {isLogin ? "Login" : signupLoading ? "Sending code…" : "Sign Up"}
+            <button className="auth-btn" type="submit" disabled={signupLoading}>
+              {isLogin ? (signupLoading ? "Logging in…" : "Log In") : signupLoading ? "Sending code…" : "Sign Up"}
             </button>
           </form>
 
-          <div className="divider"><span>Or login with</span></div>
+          <div className="divider"><span>{isLogin ? "Or log in with" : "Or sign up with"}</span></div>
 
           <GoogleSignInButton apiBase={API_BASE} onCredential={handleGoogleCredential} />
 
           <p className="switch-text">
             {isLogin ? (
-              <>Don't have an account? <button type="button" className="switch-action" onClick={() => setIsLogin(false)}>Sign up</button></>
+              <>Don't have an account? <button type="button" className="switch-action" onClick={() => switchAuthMode(false)}>Sign Up</button></>
             ) : (
-              <>Already have an account? <button type="button" className="switch-action" onClick={() => setIsLogin(true)}>Login</button></>
+              <>Already have an account? <button type="button" className="switch-action" onClick={() => switchAuthMode(true)}>Log In</button></>
             )}
           </p>
 
           <div className="trust-row">
-            <div className="trust-item"><span>🔒</span><p>Secure &amp; Private</p></div>
-            <div className="trust-item"><span>⚡</span><p>Fast &amp; Reliable</p></div>
-            <div className="trust-item"><span>🌍</span><p>Trusted by Travelers</p></div>
+            {TRUST_ITEMS.map(({ icon: Icon, title }) => (
+              <div className="trust-item" key={title}><Icon aria-hidden="true" /><p>{title}</p></div>
+            ))}
           </div>
         </div>
       </div>
@@ -657,6 +684,8 @@ function AuthPage() {
                       className="otp-box"
                       type="text"
                       inputMode="numeric"
+                      aria-label={`Reset verification digit ${i + 1}`}
+                      autoComplete={i === 0 ? "one-time-code" : "off"}
                       maxLength={1}
                       value={d}
                       onChange={(e) => handleFpOtpChange(i, e.target.value)}
