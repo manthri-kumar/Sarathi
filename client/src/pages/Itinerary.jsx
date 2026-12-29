@@ -514,7 +514,7 @@ export default function Itinerary() {
             </select>
           </div>
 
-          <div className="search-segment">
+          <div className="search-segment budget-seg">
             <label htmlFor="itinerary-budget">Budget (₹)</label>
             <input id="itinerary-budget" type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} />
           </div>
