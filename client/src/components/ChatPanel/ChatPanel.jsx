@@ -81,6 +81,7 @@ const validateChatResponse = (data, isTempleMode) => {
       text: typeof data?.reply === "string" && data.reply.trim()
         ? data.reply
         : "I couldn't retrieve a response. Please try again.",
+      research: data?.research || null,
     };
   }
   if (data?.type === "places") {
@@ -235,7 +236,10 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
         ? {
             message: msg,
             templeName: templeContext.name,
+            placeId: templeContext.placeId || templeContext.id || null,
             address: templeContext.address || "",
+            lat: templeContext.lat ?? null,
+            lng: templeContext.lng ?? null,
             rating: templeContext.rating || null,
             openNow: templeContext.openNow ?? null,
             deity: templeContext.deity || null,
@@ -376,6 +380,12 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                     ) : (
                       renderTextLines(msg.text)
                     )}
+                    {msg.research?.sources?.length > 0 && <div className="chat-sources">
+                      <strong>Sources</strong>
+                      {msg.research.sources.slice(0, 4).filter((source) => typeof source.url === "string" && source.url.startsWith("https://")).map((source) => (
+                        <a key={source.sourceId || source.url} href={source.url} target="_blank" rel="noreferrer">{source.title || source.url}</a>
+                      ))}
+                    </div>}
                     {msg.isError && (
                       <button
                         className="chat-retry-btn"
@@ -397,6 +407,18 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+
+              {msg.type === "savedTrips" && (
+                <div className="chat-bubble-wrap">
+                  <div className="chat-bubble">
+                    <p>{msg.text || "Your saved trips"}</p>
+                    {msg.trips?.map((trip) => (
+                      <p key={trip.id}>{trip.name || trip.destination} · {trip.travellers || 1} traveller(s)</p>
+                    ))}
+                    <a href="/my-trips">Open My Trips</a>
+                  </div>
                 </div>
               )}
 
@@ -501,13 +523,12 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       </div>
                       <div className="summary-row">
                         <span>Fare</span>
-                        <span>₹{msg.summary.transportDetails.fare.toLocaleString()}/person</span>
+                        <span>₹{msg.summary.transportDetails.fare.toLocaleString()}/{msg.summary.transport === "car" ? "vehicle" : "person"} one way</span>
                       </div>
                       <div className="summary-row">
                         <span>Fare source</span>
                         <span className="fare-source">
                           {msg.summary.transportDetails.source}
-                          {msg.summary.transport === "train" ? " · live coming next" : ""}
                         </span>
                       </div>
                       {msg.summary.transportDetails.breakdown && (
@@ -540,7 +561,7 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
 
                   <div className="summary-costs">
                     <div className="summary-row">
-                      <span>Transport (×{msg.summary?.travellers})</span>
+                      <span>Transport (round trip estimate)</span>
                       <span>₹{msg.summary?.costs?.transport?.toLocaleString()}</span>
                     </div>
                     <div className="summary-row">
@@ -555,6 +576,11 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       <span>Activities</span>
                       <span>₹{msg.summary?.costs?.activities?.toLocaleString()}</span>
                     </div>
+                    <div className="summary-row"><span>Local transport</span><span>₹{msg.summary?.costs?.localTransport?.toLocaleString()}</span></div>
+                    <div className="summary-row"><span>Parking allowance</span><span>₹{msg.summary?.costs?.parking?.toLocaleString()}</span></div>
+                    <div className="summary-row"><span>Contingency</span><span>₹{msg.summary?.costs?.contingency?.toLocaleString()}</span></div>
+                    <div className="summary-row"><span>Per traveller</span><span>₹{msg.summary?.costs?.perPerson?.toLocaleString()}</span></div>
+                    <div className="summary-row"><span>Per day</span><span>₹{msg.summary?.costs?.perDay?.toLocaleString()}</span></div>
                     {msg.summary?.remaining != null && (
                       <div className="summary-row">
                         <span>💰 Remaining</span>
@@ -564,6 +590,9 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       </div>
                     )}
                   </div>
+
+                  {msg.summary?.priceType === "illustrative_estimate" && <p>Planning estimate only. Verify fares and rooms before booking.</p>}
+                  {msg.summary?.alternatives?.length > 0 && <button onClick={() => sendMessage("Make this trip cheaper")}>Find a cheaper option</button>}
 
                   <button className="summary-confirm" onClick={() => sendMessage("confirm trip")}>
                     ✅ Confirm &amp; Generate Itinerary
@@ -611,7 +640,7 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       </div>
                       <div className="budget-row">
                         <span>Fare · {msg.transportDetails.source}</span>
-                        <span>₹{msg.transportDetails.fare.toLocaleString()}/person</span>
+                        <span>₹{msg.transportDetails.fare.toLocaleString()}/{msg.transportDetails.type === "car" ? "vehicle" : "person"} one way</span>
                       </div>
                     </div>
                   )}
@@ -627,20 +656,29 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                         ["Food", msg.budget.food],
                         ["Transport", msg.budget.transport],
                         ["Activities", msg.budget.activities],
+                        ["Local transport", msg.budget.localTransport],
+                        ["Parking allowance", msg.budget.parking],
+                        ["Contingency", msg.budget.contingency],
                       ].map(([label, val]) => (
                         <div key={label} className="budget-row">
                           <span>{label}</span>
                           <span>₹{val?.toLocaleString()}</span>
                         </div>
                       ))}
+                      <div className="budget-row"><span>Estimated group total</span><span>₹{msg.budget.used?.toLocaleString()}</span></div>
+                      <div className="budget-row"><span>Per traveller</span><span>₹{msg.budget.perPerson?.toLocaleString()}</span></div>
+                      <div className="budget-row"><span>Per day</span><span>₹{msg.budget.perDay?.toLocaleString()}</span></div>
+                      <p>Estimated range ₹{msg.budget.range?.low?.toLocaleString()}–₹{msg.budget.range?.high?.toLocaleString()}. Check current prices before booking.</p>
                     </div>
                   )}
+                  <p>{msg.feasibilityNote}</p>
+                  {msg.unscheduled?.length > 0 && <p role="alert">Unscheduled: {msg.unscheduled.map((item) => item.place.name).join(", ")}</p>}
                   {msg.data?.map((day, idx) => (
                     <div key={idx} className="day-card">
                       <h3>Day {day.day}</h3>
                       {day.schedule?.map((item, jdx) => (
                         <div key={jdx} className="mini-card">
-                          <img src={item.place?.image} alt="" />
+                          {item.place?.image && <img src={item.place.image} alt="" />}
                           <div>
                             <p>{item.place?.name || "Unnamed place"}</p>
                             <small>
@@ -657,6 +695,7 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       ))}
                     </div>
                   ))}
+                  <button onClick={() => sendMessage("Save this itinerary")}>Save this itinerary</button>
                 </div>
               )}
 
@@ -669,7 +708,7 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       <strong>Hotel</strong>
                     </div>
                     <div className="budget-subline">
-                      ₹{msg.budgetData?.hotelRate} × {msg.budgetData?.days} days × {msg.budgetData?.roomsNeeded} rooms
+                      ₹{msg.budgetData?.hotelRate} × {Math.max(0, (msg.budgetData?.days || 1) - 1)} nights × {msg.budgetData?.roomsNeeded} rooms
                     </div>
                     <div className="budget-value">₹{msg.budgetData?.hotelCost?.toLocaleString()}</div>
                     <hr />
@@ -685,7 +724,7 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       <strong>Transport</strong>
                     </div>
                     <div className="budget-subline">
-                      ₹{msg.budgetData?.transportRate} × {msg.budgetData?.travellers}
+                      Round trip estimate, {msg.budgetData?.transport === "car" ? "per vehicle" : "per traveller"}
                     </div>
                     <div className="budget-value">₹{msg.budgetData?.transportCost?.toLocaleString()}</div>
                     <hr />
@@ -693,6 +732,12 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                       <strong>🎟 Activities</strong>
                     </div>
                     <div className="budget-value">₹{msg.budgetData?.activitiesCost?.toLocaleString()}</div>
+                    <div className="budget-line"><strong>Local transport</strong></div>
+                    <div className="budget-value">₹{msg.budgetData?.localTransportCost?.toLocaleString()}</div>
+                    <div className="budget-line"><strong>Parking allowance</strong></div>
+                    <div className="budget-value">₹{msg.budgetData?.parkingCost?.toLocaleString()}</div>
+                    <div className="budget-line"><strong>Contingency</strong></div>
+                    <div className="budget-value">₹{msg.budgetData?.contingencyCost?.toLocaleString()}</div>
                     <hr />
                     <div className="budget-total">Budget: ₹{msg.budgetData?.budget?.toLocaleString()}</div>
                     <div className="budget-total">Required: ₹{msg.budgetData?.totalCost?.toLocaleString()}</div>
@@ -701,6 +746,7 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                   <div className="budget-actions">
                     <button onClick={() => sendMessage("update budget")}>Update Budget</button>
                     <button onClick={() => sendMessage("change plan")}>Change Plan</button>
+                    <button onClick={() => sendMessage("Make this trip cheaper")}>Try cheaper option</button>
                   </div>
                 </div>
               )}

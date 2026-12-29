@@ -278,6 +278,7 @@ export default function TempleExplorer() {
 
   const handleAskAI = (temple) => {
     setChatContext({
+      placeId: temple.id || temple.placeId,
       name:    temple.name,
       address: temple.address || "",
       rating:  temple.rating  || null,

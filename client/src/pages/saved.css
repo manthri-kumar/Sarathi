@@ -67,6 +67,15 @@
   object-fit: cover;
 }
 
+.saved-photo-empty {
+  height: 210px;
+  display: grid;
+  place-items: center;
+  background: #13291f;
+  color: #b9c9bf;
+  font-size: 0.9rem;
+}
+
 .saved-content {
   padding: 18px;
   display: flex;

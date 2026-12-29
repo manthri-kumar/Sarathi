@@ -9,4 +9,5 @@ describe("API URL selection", () => {
     expect(getApiUrl({ nodeEnv: "production", configuredUrl: "" })).toBe("https://sarathi-backend-7u0y.onrender.com");
     expect(getApiUrl({ nodeEnv: "development", configuredUrl: "" })).toBe("http://localhost:5000");
   });
+
 });

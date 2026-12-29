@@ -24,6 +24,7 @@
  */
 
 const axios = require("axios");
+const { photoProxyUrl } = require("./placePhotoService");
 
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY;
 const PLACES_BASE = "https://maps.googleapis.com/maps/api/place";
@@ -80,7 +81,7 @@ const geocodeCity = async (city) => {
 
 const getPhotoUrl = (photoReference, maxwidth = 480) =>
   photoReference
-    ? `${PLACES_BASE}/photo?maxwidth=${maxwidth}&photoreference=${photoReference}&key=${GOOGLE_API_KEY}`
+    ? photoProxyUrl(photoReference, maxwidth)
     : null;
 
 /* ═══════════════════════ Category → Google type map ═══════════════════════
@@ -136,7 +137,7 @@ const formatPlace = (place, origin) => {
   return {
     placeId: place.place_id,
     name: place.name,
-    image: getPhotoUrl(photoRef) || `https://source.unsplash.com/featured/?${encodeURIComponent(place.name)}`,
+    image: getPhotoUrl(photoRef) || null,
     rating: place.rating ?? null,
     reviewsCount: place.user_ratings_total ?? null,
     address: place.vicinity || place.formatted_address || null,

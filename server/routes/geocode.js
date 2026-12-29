@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { providerRateLimit } = require("../middleware/providerRateLimit");
 
 /* =========================
 CACHE
@@ -66,7 +67,7 @@ function rateLimited(ip) {
 REVERSE GEOCODE
 ========================= */
 
-router.get("/reverse", async (req, res) => {
+router.get("/reverse", providerRateLimit("geocode-reverse", 60), async (req, res) => {
   const lat = Number(req.query.lat);
   const lng = Number(req.query.lng);
 
@@ -114,7 +115,7 @@ router.get("/reverse", async (req, res) => {
 
     return res.json(data);
   } catch (err) {
-    console.error("[reverse]", err);
+    console.error("[reverse] provider request failed");
 
     return res.status(500).json({
       error: "Reverse geocode failed",
@@ -126,7 +127,7 @@ router.get("/reverse", async (req, res) => {
 CITY SEARCH SUGGESTIONS
 ========================= */
 
-router.get("/suggest", async (req, res) => {
+router.get("/suggest", providerRateLimit("geocode-suggest", 60), async (req, res) => {
   const q = req.query.q;
 
   if (!q || q.length < 2) {
@@ -152,7 +153,7 @@ router.get("/suggest", async (req, res) => {
 
     return res.json(suggestions);
   } catch (err) {
-    console.error("[suggest]", err);
+    console.error("[suggest] provider request failed");
 
     return res.status(500).json([]);
   }
@@ -165,7 +166,7 @@ Uses GOOGLE_PLACES_KEY (already confirmed working)
 Avoids REQUEST_DENIED from Geocoding API
 ========================= */
 
-router.get("/place-details", async (req, res) => {
+router.get("/place-details", providerRateLimit("geocode-place-details", 60), async (req, res) => {
   const placeId = req.query.placeId;
 
   if (!placeId) {
@@ -205,18 +206,11 @@ router.get("/place-details", async (req, res) => {
       `&fields=formatted_address,geometry,name` +
       `&key=${process.env.GOOGLE_PLACES_KEY}`;
 
-    console.log("================================");
-    console.log("PLACE DETAILS LOOKUP:", placeId);
-    console.log("URL:", url);
-
     const response = await fetch(url);
 
     const data = await response.json();
 
-    console.log("GOOGLE STATUS:", data.status);
-
     if (data.status !== "OK") {
-      console.log("GOOGLE ERROR:", data.error_message || data.status);
       return res.status(400).json({
         error: "Place details not found",
         googleStatus: data.status,
@@ -232,15 +226,12 @@ router.get("/place-details", async (req, res) => {
       lng: result.geometry.location.lng,
     };
 
-    console.log("RESOLVED:", responseData);
-    console.log("================================");
-
     cacheSet(key, responseData);
 
     return res.json(responseData);
 
   } catch (err) {
-    console.error("[place-details]", err);
+    console.error("[place-details] provider request failed");
 
     return res.status(500).json({
       error: "Failed to get place details",
@@ -255,7 +246,7 @@ Note: Returns REQUEST_DENIED if GOOGLE_GEO_KEY lacks Geocoding permissions
 Consider using /place-details endpoint with placeId instead
 ========================= */
 
-router.get("/location", async (req, res) => {
+router.get("/location", providerRateLimit("geocode-location", 60), async (req, res) => {
   const q = req.query.q;
 
   if (!q) {
@@ -270,17 +261,9 @@ router.get("/location", async (req, res) => {
       `?address=${encodeURIComponent(q)}` +
       `&key=${process.env.GOOGLE_GEO_KEY}`;
 
-    console.log("================================");
-    console.log("CITY SEARCH:", q);
-    console.log("URL:", url);
-
     const response = await fetch(url);
 
     const data = await response.json();
-
-    console.log("GOOGLE STATUS:", data.status);
-    console.log("GOOGLE RESPONSE:", JSON.stringify(data, null, 2));
-    console.log("================================");
 
     if (
       data.status !== "OK" ||
@@ -303,7 +286,7 @@ router.get("/location", async (req, res) => {
     });
 
   } catch (err) {
-    console.error("[location]", err);
+    console.error("[location] provider request failed");
 
     return res.status(500).json({
       error: "Failed to resolve city",

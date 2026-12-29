@@ -23,15 +23,15 @@ const FP_STEP = {
 };
 
 const FEATURES = [
-  { icon: CalendarDays, title: "Smart Itineraries", description: "AI-built travel plans" },
-  { icon: MapPin, title: "Hidden Gems", description: "Discover unseen places" },
-  { icon: BarChart3, title: "Live Updates", description: "Real-time travel insights" },
+  { icon: CalendarDays, title: "Trip Ideas", description: "Organize places by day" },
+  { icon: MapPin, title: "Explore Places", description: "Find attractions and temples" },
+  { icon: BarChart3, title: "Trip Planning", description: "Explore places and estimate costs" },
 ];
 
 const TRUST_ITEMS = [
-  { icon: LockKeyhole, title: "Secure & Private" },
-  { icon: Zap, title: "Fast & Reliable" },
-  { icon: ShieldCheck, title: "Trusted by Travelers" },
+  { icon: LockKeyhole, title: "Your Account" },
+  { icon: Zap, title: "Plan Your Way" },
+  { icon: ShieldCheck, title: "Plan with Context" },
 ];
 
 function AuthPage() {

@@ -1,6 +1,8 @@
 const axios = require("axios");
+const { selectPlaces } = require("../services/discoveryClassification");
+const { photoProxyUrl } = require("../services/placePhotoService");
 
-const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_KEY;
+const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_KEY || process.env.GOOGLE_API_KEY;
 const getRecommendations = async (req, res) => {
   try {
     const { lat, lng } = req.query;
@@ -22,7 +24,7 @@ const getRecommendations = async (req, res) => {
       });
     }
 
-    const radius = 150000;
+    const radius = 50000;
 
     const url =
       `https://maps.googleapis.com/maps/api/place/nearbysearch/json` +
@@ -38,7 +40,7 @@ const getRecommendations = async (req, res) => {
       response.data.status
     );
 
-    const places = response.data.results || [];
+    const places = selectPlaces(response.data.results, "", { lat: latitude, lng: longitude }, 12, 50);
 
     console.log(
       "Places received:",
@@ -46,8 +48,7 @@ const getRecommendations = async (req, res) => {
     );
 
     const recommendations = places
-      .slice(0, 12)
-      .map((place) => {
+      .map(({ place, distanceKm }) => {
         const placeLat =
           place.geometry?.location?.lat || null;
 
@@ -64,30 +65,18 @@ const getRecommendations = async (req, res) => {
 
           photo:
             place.photos?.[0]?.photo_reference
-              ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=800&photo_reference=${place.photos[0].photo_reference}&key=${GOOGLE_API_KEY}`
+              ? photoProxyUrl(place.photos[0].photo_reference, 800)
               : null,
 
           rating: Number.isFinite(place.rating) ? place.rating : null,
 
-          reviews:
-            place.user_ratings_total || 0,
+          reviews: Number.isFinite(place.user_ratings_total) ? place.user_ratings_total : null,
 
           lat: placeLat,
           lng: placeLng,
 
-          distance:
-            placeLat && placeLng
-              ? Math.round(
-                  calculateDistance(
-                    latitude,
-                    longitude,
-                    Number(placeLat),
-                    Number(placeLng)
-                  )
-                )
-              : null,
-
-          category: "Popular",
+          distance: distanceKm,
+          category: "Attraction",
         };
       });
 
@@ -105,38 +94,6 @@ const getRecommendations = async (req, res) => {
     });
   }
 };
-
-function calculateDistance(
-  lat1,
-  lon1,
-  lat2,
-  lon2
-) {
-  const R = 6371;
-
-  const dLat =
-    ((lat2 - lat1) * Math.PI) / 180;
-
-  const dLon =
-    ((lon2 - lon1) * Math.PI) / 180;
-
-  const a =
-    Math.sin(dLat / 2) *
-      Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-
-  const c =
-    2 *
-    Math.atan2(
-      Math.sqrt(a),
-      Math.sqrt(1 - a)
-    );
-
-  return R * c;
-}
 
 module.exports = {
   getRecommendations,

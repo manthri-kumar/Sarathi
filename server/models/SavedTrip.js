@@ -39,6 +39,8 @@ const SavedTripSchema = new Schema(
     endDate:      { type: String, default: null },
     itinerary:    { type: Schema.Types.Mixed, default: null },
     notes:        { type: String, default: "" },
+    image:        { type: String, default: null },
+    budget:       { type: String, default: null },
 
     source: { type: String, enum: ["planner", "chat"], default: "planner" },
   },

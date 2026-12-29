@@ -75,6 +75,15 @@
   object-fit: cover;
 }
 
+.trip-photo-empty {
+  height: 220px;
+  display: grid;
+  place-items: center;
+  background: #13291f;
+  color: #b9c9bf;
+  font-size: 0.9rem;
+}
+
 /* CONTENT */
 .trip-content {
   padding: 18px;

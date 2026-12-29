@@ -37,7 +37,7 @@ const geocodePlace = async (query) => {
   try {
     const res = await axios.get(
       "https://maps.googleapis.com/maps/api/place/textsearch/json",
-      { params: { query, key: process.env.GOOGLE_API_KEY } }
+      { params: { query, key: process.env.GOOGLE_API_KEY }, timeout: 8000 }
     );
     const loc = res.data?.results?.[0]?.geometry?.location;
     if (!loc) {
@@ -73,6 +73,7 @@ const getRoute = async (origin, destination) => {
           destinations: cleanDestination,
           key: process.env.GOOGLE_API_KEY,
         },
+        timeout: 8000,
       }
     );
     const el = res.data?.rows?.[0]?.elements?.[0];

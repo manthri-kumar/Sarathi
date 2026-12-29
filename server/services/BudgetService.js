@@ -1,10 +1,17 @@
-const { calculateLegacyTrip } = require("./budget/BudgetCalculationService");
+const { estimateTripBudget } = require("./budget/BudgetCalculationService");
 
 const HOTEL_RATES = { none: 0, budget: 1200, standard: 2500, luxury: 6000 };
-const FOOD_PER_PERSON = { none: 500, budget: 400, standard: 700, luxury: 1200 };
+const FOOD_PER_PERSON = { none: 400, budget: 400, standard: 650, luxury: 1000 };
 
 const calcCosts = (trip) => {
-  return calculateLegacyTrip(trip, { hotelRates: HOTEL_RATES, foodRates: FOOD_PER_PERSON });
+  const estimate = estimateTripBudget(trip);
+  return {
+    ...estimate,
+    roomsNeeded: estimate.rooms,
+    transportPerPerson: ["car", "bike"].includes(estimate.transport) ? null : Number(trip.transportDetails?.fare) || null,
+    hotelRate: HOTEL_RATES[estimate.hotelType],
+    foodRate: FOOD_PER_PERSON[estimate.hotelType],
+  };
 };
 
 const isExceeded = (trip) => {

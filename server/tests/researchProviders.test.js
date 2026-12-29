@@ -34,6 +34,17 @@ test("web agent does not promote an unfetched search snippet to evidence", async
   assert.equal(result.sources.length, 0);
 });
 
+test("temple web fallback searches selected identity and locality within a bounded request budget", async () => {
+  const queries = [];
+  const agent = createWebResearchAgent({
+    provider: { name: "mock", async search(query) { queries.push(query); return []; } },
+    fetcher: async () => { throw new Error("unused"); },
+  });
+  await agent.research("What is special about this temple?", { entityName: "Trishakti Temple", location: { city: "Visakhapatnam" } });
+  assert.equal(queries.length, 2);
+  assert.ok(queries.every((query) => query.includes("Trishakti Temple") && query.includes("Visakhapatnam")));
+});
+
 test("primary knowledge agent preserves Wikipedia evidence and marks it historical", async () => {
   const agent = createPrimaryKnowledgeAgent({
     wikipedia: { async getTempleWikiData() { return { title: "Example Temple", url: "https://en.wikipedia.org/wiki/Example_Temple", extract: "A historical reference extract." }; } },

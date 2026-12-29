@@ -16,6 +16,7 @@ import TempleExplorer from "./pages/TempleExplorer";
 import TempleDetailsPage from "./components/temple/TempleDetailsPage";
 
 import { ExploreSearchProvider } from "./pages/ExploreSearchContext";
+import "./styles/product-polish.css";
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem("token");

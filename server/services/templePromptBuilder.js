@@ -190,10 +190,10 @@ STRICT RULES:
 2. If the Wikipedia sections contain the answer, state it directly and confidently. Do not hedge.
 3. Do NOT mention Google ratings, reviews, or popularity unless the user specifically asked about them.
 4. Do NOT invent, hallucinate, or add facts not present in the provided knowledge.
-5. If a specific detail is genuinely missing, say: "I don't have specific information on [X] for this temple, but I can tell you that..." and give relevant general context briefly.
+5. If a specific detail is missing, say that it could not be verified for this temple. Do not substitute general temple information.
 6. Answer in plain, warm, conversational English. No markdown, no bullet symbols, no asterisks.
 7. Keep your answer under 220 words. Be precise and temple-specific, not generic.
-8. Sound like an expert guide who has visited this temple many times, not like a chatbot.
+8. Do not imply a personal visit or first-hand knowledge.
 
 VISITOR'S QUESTION: ${message}
 

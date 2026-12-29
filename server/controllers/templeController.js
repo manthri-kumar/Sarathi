@@ -20,8 +20,10 @@ const { getTempleWikiData }                = require("../services/wikipediaServi
 const { extractSections, getSectionForQuestion } = require("../services/sectionExtractor");
 const { buildTemplePrompt }                = require("../services/templePromptBuilder");
 const { research }                         = require("../services/researchService");
+const { resolveTempleIdentity }            = require("../services/research/templeIdentity");
+const { photoProxyUrl }                    = require("../services/placePhotoService");
 
-const GOOGLE_PLACES_KEY = process.env.GOOGLE_PLACES_KEY;
+const GOOGLE_PLACES_KEY = process.env.GOOGLE_PLACES_KEY || process.env.GOOGLE_API_KEY;
 const PLACES_BASE       = "https://maps.googleapis.com/maps/api/place";
 
 /* ── Shape helper ────────────────────────────────────────────── */
@@ -34,7 +36,7 @@ const shapePlace = (place) => ({
   lat:          place.geometry?.location?.lat ?? null,
   lng:          place.geometry?.location?.lng ?? null,
   photo:        place.photos?.[0]?.photo_reference
-    ? `${PLACES_BASE}/photo?maxwidth=800&photoreference=${place.photos[0].photo_reference}&key=${GOOGLE_PLACES_KEY}`
+    ? photoProxyUrl(place.photos[0].photo_reference, 800)
     : null,
   openNow: place.opening_hours?.open_now ?? null,
   types:   place.types || [],
@@ -328,8 +330,8 @@ const getTempleDetails = async (req, res) => {
     if (!place)                      return res.status(404).json({ error: "Temple not found" });
 
     const photos = (place.photos || []).slice(0, 10).map(
-      (p) => `${PLACES_BASE}/photo?maxwidth=1200&photoreference=${p.photo_reference}&key=${GOOGLE_PLACES_KEY}`
-    );
+      (p) => photoProxyUrl(p.photo_reference, 1200)
+    ).filter(Boolean);
 
     return res.json({
       temple: {
@@ -460,7 +462,7 @@ const getNearbyServicePlaces = async (req, res) => {
         id: p.place_id, name: p.name, address: p.vicinity, rating: p.rating || null,
         lat: p.geometry?.location?.lat, lng: p.geometry?.location?.lng,
         photo: p.photos?.[0]?.photo_reference
-          ? `${PLACES_BASE}/photo?maxwidth=400&photoreference=${p.photos[0].photo_reference}&key=${GOOGLE_PLACES_KEY}`
+          ? photoProxyUrl(p.photos[0].photo_reference, 400)
           : null,
         mapsUrl: `https://www.google.com/maps/place/?q=place_id:${p.place_id}`,
       }));
@@ -486,14 +488,21 @@ const templeChat = async (req, res) => {
     templeName: req.body?.templeName, messageLen: req.body?.message?.length,
   }));
 
-  const { message, templeName, address, rating, openNow, enriched } = req.body;
+  const { message, placeId } = req.body || {};
 
   if (!message?.trim())    return res.status(400).json({ error: "message is required" });
-  if (!templeName?.trim()) return res.status(400).json({ error: "templeName is required" });
+  if (message.length > 1000) return res.status(400).json({ error: "message is too long" });
+  let identity;
+  try { identity = await resolveTempleIdentity(placeId); }
+  catch (error) {
+    return res.status(error instanceof RangeError ? 400 : 503).json({ error: "Selected temple could not be verified by Place ID" });
+  }
+  const { name: templeName, address, lat, lng, openNow } = identity;
 
   const researched = await research(message.trim(), {
     entityName: templeName.trim().slice(0, 200),
-    location: { address: typeof address === "string" ? address.slice(0, 300) : "" },
+    placeId: identity.placeId,
+    location: { address, lat, lng },
     category: "official",
     claimType: /timing|hour|fee|ticket|opening|closing|darshan/i.test(message) ? "operational" : "historical",
     requiredFreshness: /timing|hour|fee|ticket|opening|closing|darshan/i.test(message) ? "current" : "historical",
@@ -507,7 +516,7 @@ const templeChat = async (req, res) => {
   }
 
   console.log(`[CHAT] Fetching Wikipedia for: ${templeName}`);
-  const wikiData = await getTempleWikiData(templeName, { address: address || "" }).catch((err) => {
+  const wikiData = await getTempleWikiData(templeName, { address, lat, lng }).catch((err) => {
     console.error("[CHAT] Wikipedia fetch error (non-fatal):", err.message);
     return null;
   });
@@ -527,11 +536,14 @@ const templeChat = async (req, res) => {
     relevantKeys = getSectionForQuestion(sections, message);
     console.log(`[CHAT] Question routed to sections: [${relevantKeys.join(", ")}]`);
   } else {
-    console.log("[CHAT] No Wikipedia data — proceeding with Google Places context only");
+    return res.json({
+      reply: `I could identify ${templeName} from the selected place, but could not verify temple-specific information for this question. Please check the temple or an official local source for current details.`,
+      research: { status: "unavailable", sources: researched?.sources || [], missing: ["Verified temple-specific answer"] },
+    });
   }
 
   const prompt = buildTemplePrompt({
-    templeName, address, wikiData, sections, relevantKeys, openNow, rating, enriched, message,
+    templeName, address, wikiData, sections, relevantKeys, openNow, rating: null, enriched: null, message,
   });
 
   console.log(`[CHAT] Sending context to Groq — prompt length: ${prompt.length} chars`);
@@ -562,7 +574,9 @@ const templeChat = async (req, res) => {
     .replace(/#{1,6}\s/g, "").replace(/^ANSWER:\s*/i, "").trim();
 
   console.log(`[CHAT] Responding via ${provider}:`, cleanReply.substring(0, 100));
-  return res.json({ reply: cleanReply });
+  return res.json({ reply: cleanReply, research: { status: "partial",
+    sources: wikiData?.url ? [{ sourceId: wikiData.url, title: wikiData.title || templeName, url: wikiData.url }] : [],
+    missing: ["Answer statements have not been independently cross-checked against a second source"] } });
 };
 
 module.exports = {

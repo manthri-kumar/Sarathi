@@ -9,6 +9,9 @@ import { getProfileCounts } from "../services/profileCounts";
 const Profile = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const [user, setUser] = useState({});
   const [tripCount, setTripCount] = useState(0);
@@ -24,6 +27,7 @@ const Profile = () => {
   /* LOAD PROFILE DATA */
 const loadProfile = useCallback(async () => {
   try {
+    setLoadError("");
     const headers = {
       Authorization: `Bearer ${token}`
     };
@@ -33,27 +37,22 @@ const loadProfile = useCallback(async () => {
 
     setUser(localUser);
 
-    setForm({
-      username: localUser.username || "",
-      email: localUser.email || ""
-    });
-
-   const tripRes = await axios.get(
-      `${API_URL}/api/trips`,
-  { headers }
-);
-
-    const savedRes = await axios.get(
-      `${API_URL}/api/saved`,
-  { headers }
-);
+    const [profileRes, tripRes, savedRes] = await Promise.all([
+      axios.get(`${API_URL}/api/auth/profile`, { headers }),
+      axios.get(`${API_URL}/api/trips`, { headers }),
+      axios.get(`${API_URL}/api/saved`, { headers }),
+    ]);
+    const verifiedUser = profileRes.data.user;
+    setUser(verifiedUser);
+    setForm({ username: verifiedUser.username || "", email: verifiedUser.email || "" });
+    localStorage.setItem("user", JSON.stringify(verifiedUser));
 
     const counts = getProfileCounts(tripRes.data, savedRes.data);
     setTripCount(counts.trips);
     setSavedCount(counts.saved);
 
   } catch (err) {
-    console.log(err);
+    setLoadError("Could not refresh your account details. Please try again.");
   }
 }, [token]);
 
@@ -62,25 +61,27 @@ useEffect(() => {
 }, [loadProfile]);
 
   /* SAVE PROFILE */
-  const saveProfile = () => {
-    const updatedUser = {
-      ...user,
-      username: form.username,
-      email: form.email
-    };
-
-    localStorage.setItem(
-      "user",
-      JSON.stringify(updatedUser)
-    );
-
-    setUser(updatedUser);
-    setEditing(false);
+  const saveProfile = async () => {
+    setProfileError("");
+    setSaving(true);
+    try {
+      const response = await axios.put(`${API_URL}/api/auth/profile`,
+        { username: form.username }, { headers: { Authorization: `Bearer ${token}` } });
+      const updatedUser = { ...user, ...response.data.user };
+      localStorage.setItem("user", JSON.stringify(updatedUser));
+      setUser(updatedUser);
+      setEditing(false);
+    } catch (error) {
+      setProfileError(error.response?.data?.message || "Could not save your name. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   /* LOGOUT */
   const handleLogout = () => {
-    localStorage.clear();
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
     window.location.href = "/";
   };
 
@@ -108,6 +109,7 @@ useEffect(() => {
         />
 
         <div className="profile-page">
+          {loadError && <p role="alert" className="inline-notice">{loadError}</p>}
 
           {/* HERO */}
           <div className="hero-card">
@@ -131,9 +133,7 @@ useEffect(() => {
                   {user.email}
                 </p>
 
-                <span className="badge">
-                  Verified User
-                </span>
+                <span className="badge">Your account</span>
               </div>
 
             </div>
@@ -194,11 +194,10 @@ useEffect(() => {
                 ) : (
                   <button
                     className="mini-btn save-mini"
-                    onClick={
-                      saveProfile
-                    }
+                    onClick={saveProfile}
+                    disabled={saving}
                   >
-                    Save
+                    {saving ? "Saving…" : "Save"}
                   </button>
                 )}
 
@@ -233,6 +232,7 @@ useEffect(() => {
                 </div>
               ) : (
                 <div className="edit-form">
+                  {profileError && <p role="alert">{profileError}</p>}
 
                   <input
                     type="text"
@@ -249,20 +249,8 @@ useEffect(() => {
                     }
                   />
 
-                  <input
-                    type="email"
-                    value={
-                      form.email
-                    }
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        email:
-                          e.target
-                            .value
-                      })
-                    }
-                  />
+                  <p>Email: {user.email}</p>
+                  <p>Email changes require account verification and are not available here.</p>
 
                 </div>
               )}

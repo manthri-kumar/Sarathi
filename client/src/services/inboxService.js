@@ -22,7 +22,7 @@ import {
   deleteDoc,
   writeBatch,
   serverTimestamp,
-} from "firebase/firestore";
+} from "@firebase/firestore";
 import { db } from "../firebase/firebase";
 
 const COLLECTION = "inbox_messages";

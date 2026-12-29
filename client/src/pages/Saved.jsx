@@ -6,23 +6,26 @@ import "../pages/saved.css";
 
 const Saved = () => {
   const [savedTrips, setSavedTrips] = useState([]);
+  const [loadError, setLoadError] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const API_BASE = API_URL;
   const token = localStorage.getItem("token");
 
   useEffect(() => {
     if (!token) return;
+    setLoadError("");
     fetch(`${API_BASE}/api/saved`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => { if (!res.ok) throw new Error("Unable to load saved trips"); return res.json(); })
       .then((data) => {
-        if (Array.isArray(data) && data.length) return setSavedTrips(data);
+        const remote = Array.isArray(data) ? data : [];
         try {
           const user = JSON.parse(localStorage.getItem("user")) || {};
           const legacy = JSON.parse(localStorage.getItem(`savedTrips_${user._id || user.id || user.email}`)) || [];
-          setSavedTrips(Array.isArray(legacy) ? legacy.map((trip, index) => ({ ...trip, _id: trip._id || `legacy-${index}`, legacyLocal: true })) : []);
-        } catch { setSavedTrips([]); }
+          const local = Array.isArray(legacy) ? legacy.map((trip, index) => ({ ...trip, _id: `legacy-${index}`, legacyLocal: true })) : [];
+          setSavedTrips([...remote, ...local]);
+        } catch { setSavedTrips(remote); }
       })
-      .catch(() => setSavedTrips([]));
+      .catch(() => { setLoadError("Unable to load saved trips. Please try again."); setSavedTrips([]); });
   }, [API_BASE, token]);
 
   /* DELETE SAVED */
@@ -66,6 +69,8 @@ const Saved = () => {
 
         <div className="saved-wrapper">
 
+          {loadError && <p className="inline-notice" role="alert">{loadError}</p>}
+
           {/* HEADER */}
           <div className="saved-header">
             <h1>
@@ -101,13 +106,8 @@ const Saved = () => {
                     key={trip._id}
                     className="saved-card"
                   >
-                    <img
-                      src={
-                        trip.image ||
-                        "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800"
-                      }
-                      alt=""
-                    />
+                    {trip.image ? <img src={trip.image} alt={trip.destination ? `${trip.destination} destination` : "Saved trip"} />
+                      : <div className="saved-photo-empty">Destination photo unavailable</div>}
 
                     <div className="saved-content">
 
@@ -130,10 +130,10 @@ const Saved = () => {
                         </p>
                       )}
 
-                      {trip.note && (
+                      {(trip.notes || trip.note) && (
                         <p>
                           {" "}
-                          {trip.note}
+                          {trip.notes || trip.note}
                         </p>
                       )}
 

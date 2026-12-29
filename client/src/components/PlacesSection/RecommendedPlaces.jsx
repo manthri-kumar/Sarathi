@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import "./RecommendedPlaces.css";
-import img1 from "../../assets/Hero/img1.png";
 import { API_URL } from "../../config";
 
 const API_BASE = API_URL;
@@ -29,15 +28,15 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
   const isSaved = savedIds.has(place.id || index);
 
   const formatReviews = useCallback((reviews) => {
-    if (!reviews) return "1k";
+    if (reviews == null) return null;
     if (reviews >= 1_000_000) return `${(reviews / 1_000_000).toFixed(1)}M`;
     if (reviews >= 1_000)     return `${(reviews / 1_000).toFixed(1)}k`;
     return String(reviews);
   }, []);
 
-  const rating   = place.rating || 4.5;
+  const rating   = place.rating;
   const reviews  = formatReviews(place.reviews);
-  const image    = place.photo || img1;
+  const image    = place.photo;
   const location = place.location || place.vicinity || "India";
 
   return (
@@ -45,13 +44,13 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
       <div className="rp-card-img-wrap">
 
         {/* Full-bleed image */}
-        <img
+        {image ? <img
           src={image}
           alt={place.name}
           className="rp-card-img"
           loading="lazy"
-          onError={(e) => { e.target.src = img1; }}
-        />
+          onError={(e) => { e.currentTarget.style.display = "none"; }}
+        /> : <span>Photo unavailable</span>}
 
         {/* Cinematic gradient overlay */}
         <div className="rp-card-gradient" />
@@ -79,13 +78,13 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
           <p  className="rp-card-location">{location}</p>
 
           <div className="rp-card-footer">
-            <div className="rp-card-rating">
+            {rating != null && <div className="rp-card-rating">
               <span className="rp-star">★</span>
               <span className="rp-rating-val">
                 {typeof rating === "number" ? rating.toFixed(1) : rating}
               </span>
-              <span className="rp-reviews">({reviews} reviews)</span>
-            </div>
+              {reviews != null && <span className="rp-reviews">({reviews} reviews)</span>}
+            </div>}
 
             <button
               className="rp-explore-btn"

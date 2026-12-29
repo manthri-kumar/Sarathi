@@ -3,15 +3,18 @@
 const express     = require("express");
 const router      = express.Router();
 const ChatSession = require("../models/ChatSession");
+const Trip = require("../models/Trip");
 const C           = require("../services/ConversationService");
 const Ctx         = require("../services/ContextService");
 const requireAuth = require("../middleware/authMiddleware");
+const { providerRateLimit } = require("../middleware/providerRateLimit");
 const { research } = require("../services/researchService");
 
 const NEARBY_KEYWORD = {
   nearby_temple:   "hindu temple",
   nearby_food:     "restaurant",
   nearby_hotel:    "hotel",
+  nearby_parking:  "parking",
   nearby_hospital: "hospital",
   nearby_bank:     "bank",
   nearby_fuel:     "gas station",
@@ -102,7 +105,10 @@ const buildRangeLabel = (radiusUsed, expanded) => {
 };
 
 const runNearbySearch = async (intent, raw, lat, lng, city, activeCity) => {
-  const placeCity     = C.extractPlaceFromQuery(raw) || city || activeCity;
+  const placeCity     = C.extractPlaceFromQuery(raw) || activeCity || city;
+  const useCurrentLocation = /\bnear me\b|current location/i.test(raw);
+  const searchLat = useCurrentLocation || !placeCity || placeCity === city ? lat : null;
+  const searchLng = useCurrentLocation || !placeCity || placeCity === city ? lng : null;
   const radiusMetres  = C.extractRadius(raw);
   const explicit      = C.hasExplicitRadius(raw);
   const placeType     = intent.replace("nearby_", "");
@@ -110,7 +116,7 @@ const runNearbySearch = async (intent, raw, lat, lng, city, activeCity) => {
   if (intent === "nearby_named") {
     const name = C.extractNamedPlaceQuery(raw);
     console.log(`[CHAT] nearby_named → queryLength=${name.length}`);
-    const data = await C.searchNamedPlaceNearby(name, lat, lng, placeCity);
+    const data = await C.searchNamedPlaceNearby(name, searchLat, searchLng, placeCity);
     return { data, placeType: "named", placeCity, radiusUsed: null, expanded: false, rangeLabel: null };
   }
 
@@ -118,7 +124,7 @@ const runNearbySearch = async (intent, raw, lat, lng, city, activeCity) => {
   console.log(`[CHAT] nearby → intent=${intent} radius=${radiusMetres}m explicit=${explicit}`);
 
   const { results, radiusUsed, expanded } = await C.fetchNearby(
-    lat, lng, keyword, placeCity, radiusMetres, { explicitRadius: explicit, sortBy: "distance" }
+    searchLat, searchLng, keyword, placeCity, radiusMetres, { explicitRadius: explicit, sortBy: "distance" }
   );
 
   return {
@@ -180,7 +186,7 @@ router.get("/session/:userId", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/", requireAuth, async (req, res) => {
+router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) => {
   try {
     const { message, lat, lng, city } = req.body;
     const userId = req.user?.id;
@@ -236,11 +242,87 @@ router.post("/", requireAuth, async (req, res) => {
       await saveSession(s);
       return res.json({ reply: "📍 No problem — where would you like to go instead?" });
     }
+    if (/\b(?:find|show|recommend|search)\b.*\b(?:hotels?|stays?|accommodations?|parking|car parks?)\b.*\b(?:near|at|in)\s+(?:the |my |our )?destination\b/i.test(raw) && s.trip?.destination) {
+      const kind = /\b(?:parking|car parks?)\b/i.test(raw) ? "nearby_parking" : "nearby_hotel";
+      const found = await runNearbySearch(kind, `nearby ${kind === "nearby_hotel" ? "hotels" : "parking"}`, null, null,
+        s.trip.destination, s.trip.destination);
+      await saveSession(s);
+      return res.json({ type: "places", data: found.data, placeType: kind === "nearby_hotel" ? "hotel" : "parking",
+        rangeLabel: found.rangeLabel, reprompt: `Results near ${s.trip.destination}. Check current availability and details with the provider.` });
+    }
+    if (/\b(?:show|list|find|open)\b.*\b(?:saved|previous|my)\b.*\b(?:trips?|itineraries|plans?)\b|\bmy saved trips\b/i.test(raw)) {
+      const trips = await Trip.find({ userId }).sort({ updatedAt: -1 }).limit(20).select("name destination travellers updatedAt").lean();
+      await saveSession(s);
+      return res.json({ type: "savedTrips", trips: trips.map((trip) => ({ id: String(trip._id), name: trip.name || trip.destination,
+        destination: trip.destination, travellers: trip.travellers, updatedAt: trip.updatedAt })),
+      reply: trips.length ? `You have ${trips.length} recent saved trip${trips.length === 1 ? "" : "s"}.` : "You have no saved trips yet." });
+    }
+    if (/\b(?:what(?:'s| is)?|show|tell me)?\s*(?:the |my |our )?(?:total |updated |current )?budget(?: now| total)?\b|\b(?:total|updated|current)\s+(?:trip )?cost\b/i.test(raw) && s.trip?.destination) {
+      if (!s.trip.days || !s.trip.travellers || !s.trip.transport || !s.trip.hotelType) {
+        return res.json({ reply: "Complete the duration, traveller count, transport and accommodation first so I can calculate the total." });
+      }
+      const summary = C.Planner.buildSummary(s.trip);
+      await saveSession(s);
+      return res.json({ ...summary, reply: "Here is the current deterministic trip estimate. Fares and daily allowances are illustrative, not live quotes." });
+    }
     if (lower === "confirm trip" && s.step === "summary") {
       const payload = await C.Planner.buildItinerary(s.trip);
       s.step = payload.type === "itinerary" ? "completed" : "blocked";
+      s.trip.itinerary = payload.type === "itinerary" ? payload : null;
       await saveSession(s);
       return res.json(payload);
+    }
+    if (/\b(make (it|this|the trip) cheaper|cheaper (trip|plan)|reduce (the )?cost)\b/i.test(raw) && s.trip?.destination) {
+      if (!s.trip.days || !s.trip.travellers || !s.trip.transport || !s.trip.hotelType) return res.json({ reply: "Complete the duration, traveller count, transport and accommodation first so I can compare costs." });
+      const current = C.Planner.buildSummary(s.trip).summary;
+      const option = current.alternatives?.find((item) => item.withinBudget) || current.alternatives?.at(-1);
+      if (!option) return res.json({ reply: "I could not find a lower-cost option from the current estimate. Try changing the destination or trip dates." });
+      Object.assign(s.trip, option.changes);
+      if (option.changes.transport) s.trip.transportDetails = {};
+      s.trip.itinerary = null;
+      s.step = "summary";
+      await saveSession(s);
+      return res.json({ ...C.Planner.buildSummary(s.trip), reply: `Applied ${option.label}. Recheck fares and confirm the revised plan.` });
+    }
+    const modeChange = raw.match(/\b(?:change|switch|take|use)\b.*\b(?:transport|transportation|travel|mode|to)\b.*\b(train|bus|car|flight)\b/i);
+    if (modeChange && s.trip?.destination) {
+      s.trip.transport = modeChange[1].toLowerCase();
+      s.trip.transportDetails = {};
+      s.trip.itinerary = null;
+      s.step = { train: "train_class", bus: "bus_type", car: "car_fuel", flight: "flight_class" }[s.trip.transport];
+      await saveSession(s);
+      const menu = s.step === "train_class" ? C.Train.trainClassMenu(s.trip.distanceKm)
+        : s.step === "bus_type" ? C.T.busMenu(s.trip.distanceKm)
+          : s.step === "flight_class" ? C.T.flightMenu(s.trip.distanceKm) : C.QUESTION.car_fuel;
+      return res.json({ reply: `Switched to ${s.trip.transport}. Choose the details to recalculate the trip.\n\n${menu}` });
+    }
+    if (/\badd (a |one )?temple (visit|stop)?\b/i.test(raw) && s.trip?.destination) {
+      const found = await runNearbySearch("nearby_temple", raw, null, null, s.trip.destination, s.trip.destination);
+      const candidate = found.data?.find((place) => place.placeId && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng)));
+      if (!candidate) return res.json({ reply: `I could not verify a temple near ${s.trip.destination}. Search a specific temple name or try another city.` });
+      const selected = Array.isArray(s.trip.selectedPlaces) ? s.trip.selectedPlaces : [];
+      if (selected.length >= 12) return res.json({ reply: "This plan already has 12 selected stops. Remove one before adding another." });
+      if (!selected.some((place) => place.placeId === candidate.placeId)) selected.push(candidate);
+      s.trip.selectedPlaces = selected;
+      s.trip.itinerary = null;
+      await saveSession(s);
+      return res.json({ type: "places", data: [candidate], placeType: "temple", reprompt: `Added ${candidate.name} to the ${s.trip.destination} plan. Check its identity and opening hours before visiting.` });
+    }
+    if (/\b(save|store)\b.*\b(trip|itinerary|plan)\b/i.test(raw) && s.trip?.destination) {
+      if (!s.trip.days || !s.trip.travellers || !s.trip.transport || !s.trip.hotelType) {
+        return res.json({ reply: "Complete the trip duration, travellers, transport and accommodation choices before saving." });
+      }
+      const payload = await C.Planner.buildItinerary(s.trip);
+      if (payload.type !== "itinerary" || !payload.data?.some((day) => day.schedule.length)) {
+        return res.json({ reply: "I could not generate a usable itinerary to save. Review the budget and destination first.", planStatus: payload.type });
+      }
+      const saved = await Trip.create({ userId, name: `${s.trip.destination} trip`, destination: s.trip.destination,
+        places: payload.data.flatMap((day) => day.schedule.map((stop) => stop.place)), travellers: s.trip.travellers,
+        itinerary: payload, budget: s.trip.budget == null ? null : String(s.trip.budget), source: "chat" });
+      s.trip.itinerary = payload;
+      s.step = "completed";
+      await saveSession(s);
+      return res.json({ reply: `Saved your ${s.trip.destination} trip with ${payload.data.reduce((n, day) => n + day.schedule.length, 0)} scheduled stops.`, tripId: saved.id, itinerary: payload });
     }
     if (lower.startsWith("edit ") && s.trip?.destination) {
       const field = lower.replace("edit ", "").trim();
@@ -283,6 +365,7 @@ router.post("/", requireAuth, async (req, res) => {
       if (intent === "trip") {
         const { trip, slots } = await startNewTrip(raw, lat, lng, city);
         s.trip = trip;
+        s.activeCity = trip.destination || city || null;
         const ack = slots.destination
           ? `Great choice — **${slots.destination}** is a wonderful pick! Let's sort out the details.\n\n`
           : "Let's plan your trip ✈️\n\n";
@@ -413,6 +496,7 @@ router.post("/", requireAuth, async (req, res) => {
         console.log(`[CHAT] Trip intent mid-flow (stuck step="${s.step}") — restarting planner`);
         const { trip, slots } = await startNewTrip(raw, lat, lng, city);
         s.trip = trip;
+        s.activeCity = trip.destination || city || null;
         const ack = slots.destination
           ? `No problem — let's start fresh with a trip to **${slots.destination}**! 🧳\n\n`
           : "Sure, let's start planning a new trip ✈️\n\n";
@@ -509,6 +593,8 @@ router.post("/", requireAuth, async (req, res) => {
 
     if (s.step === "destination") {
       s.trip.destination = C.clean(raw);
+      s.activeCity = s.trip.destination;
+      s.trip.itinerary = null;
       return advance(s, res, `Lovely — **${s.trip.destination}** it is.\n\n`);
     }
 

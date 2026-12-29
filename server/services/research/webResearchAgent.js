@@ -18,7 +18,23 @@ const runWithConcurrency = async (items, worker, limit = 3) => {
 
 const createWebResearchAgent = ({ provider, fetcher = fetchPublicDocument, maxResults = 5 } = {}) => ({
   async research(query, policy = {}) {
-    const results = await provider.search(query, { maxResults, ...policy });
+    const entity = typeof policy.entityName === "string" ? policy.entityName.trim().slice(0, 160) : "";
+    const locality = String(policy.location?.city || policy.location?.address || "").trim().slice(0, 120);
+    const focused = [entity, locality, query].filter(Boolean).join(" ").slice(0, 500);
+    const searches = [focused];
+    if (entity) searches.push([entity, locality, "official tourism temple history"].filter(Boolean).join(" ").slice(0, 500));
+    const discovered = [];
+    for (const searchQuery of [...new Set(searches)]) {
+      const hits = await provider.search(searchQuery, { ...policy, maxResults: Math.min(maxResults, 3) });
+      discovered.push(...hits);
+      if (discovered.length >= maxResults) break;
+    }
+    const seen = new Set();
+    const results = discovered.filter((item) => {
+      if (!item?.url || seen.has(item.url)) return false;
+      seen.add(item.url);
+      return true;
+    });
     const documents = await runWithConcurrency(results.slice(0, maxResults), async (result) => {
       if (!result?.url) return null;
       try {

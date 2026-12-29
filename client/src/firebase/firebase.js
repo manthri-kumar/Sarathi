@@ -19,17 +19,17 @@
 // query scoping always comes from the JWT, independent of this bridge.
 // ---------------------------------------------------------------------------
 
-import { initializeApp, getApps, getApp } from "firebase/app";
+import { initializeApp, getApps, getApp } from "@firebase/app";
 import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
-} from "firebase/firestore";
+} from "@firebase/firestore";
 import {
   getAuth,
   signInWithCustomToken,
   onAuthStateChanged,
-} from "firebase/auth";
+} from "@firebase/auth";
 
 const firebaseConfig = {
   apiKey: process.env.REACT_APP_FIREBASE_API_KEY,

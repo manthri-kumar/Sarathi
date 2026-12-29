@@ -324,7 +324,7 @@ function TempleDetailsPageInner() {
         {showChat && (
           <ChatPanel
             closeChat={() => setShowChat(false)}
-            templeContext={{ name: googleData.name, address: googleData.address || "" }}
+            templeContext={{ placeId, name: googleData.name, address: googleData.address || "", lat: googleData.lat, lng: googleData.lng }}
           />
         )}
       </div>

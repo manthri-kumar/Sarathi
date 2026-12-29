@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { photoProxyUrl } = require("../services/placePhotoService");
 
 exports.generateDayPlan = async (req, res) => {
   try {
@@ -53,8 +54,7 @@ exports.generateDayPlan = async (req, res) => {
             p.photos &&
             p.photos.length > 0
           ) {
-            image =
-              `https://maps.googleapis.com/maps/api/place/photo?maxwidth=1200&photo_reference=${p.photos[0].photo_reference}&key=${process.env.GOOGLE_API_KEY}`;
+            image = photoProxyUrl(p.photos[0].photo_reference, 1200);
           }
 
           return {

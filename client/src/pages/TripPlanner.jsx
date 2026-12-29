@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./TripPlanner.css";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
@@ -9,17 +9,22 @@ export default function TripPlanner() {
   const [error, setError] = useState("");
 
   const [form, setForm] = useState({
+    origin: "",
     destination: "",
     days: "",
     travellers: "",
     budget: "",
     transport: "train",
-    hotelType: "budget"
+    hotelType: "budget",
+    roundTrip: true,
+    startDate: "",
+    endDate: ""
   });
 
   const [result, setResult] = useState(null);
+  useEffect(() => { setResult(null); }, [form]);
 
-  const generateTrip = async () => {
+  const generateTrip = async (nextForm = form) => {
     try {
       setLoading(true);
       setError("");
@@ -29,9 +34,10 @@ export default function TripPlanner() {
   {
     method: "POST",
     headers: {
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${localStorage.getItem("token") || ""}`
     },
-    body: JSON.stringify(form)
+    body: JSON.stringify(nextForm)
   }
 );
 
@@ -46,7 +52,7 @@ export default function TripPlanner() {
         const researchRes = await fetch(`${API_URL}/api/trip-planner/research`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify(form),
+          body: JSON.stringify(nextForm),
         });
         if (researchRes.ok) research = await researchRes.json();
       }
@@ -80,13 +86,18 @@ export default function TripPlanner() {
         <h1>Sarathi Trip Planner</h1>
         <p>
           Plan your perfect trip within your
-          budget using Sarathi AI
+          budget with an illustrative cost estimate
         </p>
       </div>
 
       <div className="trip-form-card">
 
         <div className="trip-grid">
+          <div>
+            <label htmlFor="trip-origin">Origin city</label>
+            <input id="trip-origin" className="trip-input" placeholder="Visakhapatnam" value={form.origin}
+              onChange={(e) => setForm({ ...form, origin: e.target.value })} />
+          </div>
 
           <div>
             <label>Destination</label>
@@ -117,6 +128,9 @@ export default function TripPlanner() {
               }
             />
           </div>
+
+          <div><label htmlFor="trip-start">Start date</label><input id="trip-start" className="trip-input" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></div>
+          <div><label htmlFor="trip-end">End date</label><input id="trip-end" className="trip-input" type="date" min={form.startDate || undefined} value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>
 
           <div>
             <label>Travellers</label>
@@ -163,6 +177,7 @@ export default function TripPlanner() {
               <option value="bus">Bus</option>
               <option value="train">Train</option>
               <option value="car">Car</option>
+              <option value="bike">Bike</option>
               <option value="flight">Flight</option>
             </select>
           </div>
@@ -185,16 +200,21 @@ export default function TripPlanner() {
             </select>
           </div>
 
+          <div>
+            <label htmlFor="round-trip">Return journey</label>
+            <input id="round-trip" type="checkbox" checked={form.roundTrip} onChange={(e) => setForm({ ...form, roundTrip: e.target.checked })} />
+          </div>
+
         </div>
 
         <button
           className="generate-btn"
-          onClick={generateTrip}
+          onClick={() => generateTrip()}
           disabled={loading}
         >
           {loading
             ? "Generating..."
-            : "Generate AI Trip"}
+            : "Estimate Trip"}
         </button>
 
       </div>
@@ -208,7 +228,8 @@ export default function TripPlanner() {
       {result?.budget && (
         <div className="budget-card">
 
-          <h2> Budget Analysis</h2>
+          <h2>Estimated Budget</h2>
+          <p>These are planning allowances, not live fares or hotel quotes.</p>
 
           <div className="budget-row">
             <span>Hotel</span>
@@ -237,6 +258,9 @@ export default function TripPlanner() {
               ₹{result.budget.activities?.toLocaleString()}
             </span>
           </div>
+          <div className="budget-row"><span>Local transport</span><span>₹{result.budget.localTransport?.toLocaleString()}</span></div>
+          <div className="budget-row"><span>Parking allowance</span><span>₹{result.budget.parking?.toLocaleString()}</span></div>
+          <div className="budget-row"><span>Contingency</span><span>₹{result.budget.contingency?.toLocaleString()}</span></div>
 
           <div className="budget-total">
             <span>Total Cost</span>
@@ -244,13 +268,22 @@ export default function TripPlanner() {
               ₹{result.budget.used?.toLocaleString()}
             </span>
           </div>
+          <p>Per traveller: ₹{result.budget.perPerson?.toLocaleString()} · Per day: ₹{result.budget.perDay?.toLocaleString()} · Planning range: ₹{result.budget.range?.low?.toLocaleString()}–₹{result.budget.range?.high?.toLocaleString()}</p>
+          {result.budget.route && <p>Origin to destination: {result.budget.route.distanceKm} km ({result.budget.route.estimated ? "approximate road distance" : "provider route distance"}).</p>}
 
-          <div className="budget-total green">
-            <span>Remaining</span>
+          <div className="budget-total" role="status">
+            <span>{result.budget.remaining < 0 ? "Over budget by" : "Estimated remaining"}</span>
             <span>
-              ₹{result.budget.remaining?.toLocaleString()}
+              ₹{Math.abs(result.budget.remaining)?.toLocaleString()}
             </span>
           </div>
+          {result.budget.remaining < 0 && <p>The current estimate exceeds your budget. These alternatives recalculate the trip:</p>}
+          {result.budget.alternatives?.length > 0 && <div>{result.budget.alternatives.map((option) => <button key={option.label} type="button" onClick={() => {
+            const next = { ...form, ...option.changes };
+            setForm(next);
+            generateTrip(next);
+          }}>{option.label}: about ₹{option.estimatedTotal.toLocaleString()} {option.withinBudget ? "(estimated within budget)" : "(still over budget)"}</button>)}</div>}
+          {result.budget.assumptions?.length > 0 && <ul>{result.budget.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>}
 
         </div>
       )}
@@ -272,7 +305,9 @@ export default function TripPlanner() {
      {result?.itinerary?.length > 0 && (
   <div className="trip-itinerary-card">
 
-    <h2>📍 AI Generated Itinerary</h2>
+    <h2>📍 Estimated Visit Schedule</h2>
+    <p role="status">{result.feasibilityNote}</p>
+    {result.unscheduled?.length > 0 && <p role="alert">Could not fit: {result.unscheduled.map((item) => item.place.name).join(", ")}</p>}
 
     {result.itinerary.map((day) => (
 
@@ -281,78 +316,22 @@ export default function TripPlanner() {
         className="day-itinerary"
       >
 
-        <h3>Day {day.day}</h3>
+        <h3>Day {day.day}{day.date ? ` · ${day.date}` : ""}</h3>
 
         <div className="trip-places-grid">
 
-          {day.morning && (
-            <div className="trip-place-card">
-
-              <img
-                src={day.morning.image}
-                alt={day.morning.name}
-              />
-
-              <div className="trip-place-content">
-                <span className="time-badge">
-                  🌅 Morning
-                </span>
-
-                <h4>{day.morning.name}</h4>
-
-                <p>
-                  ⭐ {day.morning.rating}
-                </p>
-              </div>
-
+          {day.slots.map((slot, index) => <div className="trip-place-card" key={slot.place.placeId || index}>
+            {slot.place.image && <img src={slot.place.image} alt={slot.place.name} />}
+            <div className="trip-place-content">
+              <span className="time-badge">{slot.start}–{slot.end}</span>
+              <h4>{slot.place.name}</h4>
+              {slot.place.placeId && <a href={`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(slot.place.placeId)}`}
+                target="_blank" rel="noreferrer">Open location in Maps</a>}
+              {slot.place.rating != null && <p>⭐ {slot.place.rating}</p>}
+              <p>Travel: {slot.travelMinutes} min ({slot.travelSource === "google_distance_matrix" ? "provider" : "estimate"})</p>
+              <p>{slot.timingNote}</p>
             </div>
-          )}
-
-          {day.afternoon && (
-            <div className="trip-place-card">
-
-              <img
-                src={day.afternoon.image}
-                alt={day.afternoon.name}
-              />
-
-              <div className="trip-place-content">
-                <span className="time-badge">
-                  ☀️ Afternoon
-                </span>
-
-                <h4>{day.afternoon.name}</h4>
-
-                <p>
-                  ⭐ {day.afternoon.rating}
-                </p>
-              </div>
-
-            </div>
-          )}
-
-          {day.evening && (
-            <div className="trip-place-card">
-
-              <img
-                src={day.evening.image}
-                alt={day.evening.name}
-              />
-
-              <div className="trip-place-content">
-                <span className="time-badge">
-                  🌇 Evening
-                </span>
-
-                <h4>{day.evening.name}</h4>
-
-                <p>
-                  ⭐ {day.evening.rating}
-                </p>
-              </div>
-
-            </div>
-          )}
+          </div>)}
 
         </div>
 

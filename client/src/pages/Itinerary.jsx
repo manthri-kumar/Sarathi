@@ -92,7 +92,6 @@ function PlaceDetailsModal({ place, onClose, onAdd, alreadyAdded }) {
             <h2>Add Place to Your Plan</h2>
             <p>Search and add places to include in your itinerary</p>
           </div>
-          <button className="modal-ai-btn">✨ Suggest with AI</button>
         </div>
 
         {loading ? (
@@ -182,15 +181,15 @@ function PlaceDetailsModal({ place, onClose, onAdd, alreadyAdded }) {
               <div className="modal-info-pills">
                 <div className="info-pill">
                   <span className="pill-label">Best Time to Visit</span>
-                  <span className="pill-value">{data.bestTime || "Oct - Mar"}</span>
+                  <span className="pill-value">{data.bestTime || "Check locally"}</span>
                 </div>
                 <div className="info-pill">
                   <span className="pill-label">Time Required</span>
-                  <span className="pill-value">{data.timeRequired || "2 - 3 hrs"}</span>
+                  <span className="pill-value">{data.timeRequired || "Check with venue"}</span>
                 </div>
                 <div className="info-pill">
                   <span className="pill-label">Entry Fee</span>
-                  <span className="pill-value">{data.entryFee || "Free"}</span>
+                  <span className="pill-value">{data.entryFee || "Check with venue"}</span>
                 </div>
               </div>
 
@@ -276,6 +275,9 @@ export default function Itinerary() {
   const [startDate,   setStartDate]   = useState("");
   const [endDate,     setEndDate]     = useState("");
   const [travellers,  setTravellers]  = useState(2);
+  const [transportMode, setTransportMode] = useState("car");
+  const [pace, setPace] = useState("standard");
+  const [budget, setBudget] = useState("");
   const [travellerOpen, setTravellerOpen] = useState(false);
   const [activeFilter, setActiveFilter]  = useState("");
 
@@ -361,11 +363,15 @@ export default function Itinerary() {
   /* ── plan management ── */
   const addToPlan = useCallback((place) => {
     setPlan((prev) => ({ ...prev, [place.id || place.placeId]: place }));
+    setItinerary(null);
   }, []);
 
   const removeFromPlan = useCallback((id) => {
     setPlan((prev) => { const n = { ...prev }; delete n[id]; return n; });
+    setItinerary(null);
   }, []);
+
+  useEffect(() => { setItinerary(null); }, [startDate, endDate, travellers, transportMode, pace, budget]);
 
   const clearPlan = () => {
     setPlan({});
@@ -383,12 +389,15 @@ export default function Itinerary() {
     try {
       const res  = await fetch(`${API_BASE}/api/itinerary/optimize`, {
         method:  "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
         body: JSON.stringify({
           places:    planArray,
           travellers,
           startDate: startDate || null,
           endDate:   endDate   || null,
+          transportMode,
+          preferences: { pace },
+          budget: budget === "" ? null : Number(budget),
         }),
       });
       const data = await res.json();
@@ -485,6 +494,28 @@ export default function Itinerary() {
               onChange={(e) => setCity(e.target.value)}
               onKeyDown={handleKeyDown}
             />
+          </div>
+
+          <div className="search-divider" />
+
+          <div className="search-segment">
+            <label htmlFor="itinerary-transport">Local transport</label>
+            <select id="itinerary-transport" value={transportMode} onChange={(e) => setTransportMode(e.target.value)}>
+              <option value="car">Car</option><option value="bike">Bike</option><option value="walking">Walking</option>
+              <option value="bus">Bus</option><option value="train">Train</option>
+            </select>
+          </div>
+
+          <div className="search-segment">
+            <label htmlFor="itinerary-pace">Pace</label>
+            <select id="itinerary-pace" value={pace} onChange={(e) => setPace(e.target.value)}>
+              <option value="standard">Standard</option><option value="relaxed">Relaxed</option>
+            </select>
+          </div>
+
+          <div className="search-segment">
+            <label htmlFor="itinerary-budget">Budget (₹)</label>
+            <input id="itinerary-budget" type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} />
           </div>
 
           <div className="search-divider" />
@@ -640,7 +671,7 @@ export default function Itinerary() {
                           alt={place.name}
                           loading="lazy"
                           onError={(e) => {
-                            e.target.src = `https://source.unsplash.com/featured/?${encodeURIComponent(place.name)},travel`;
+                            e.target.style.display = "none";
                           }}
                         />
                       </div>
@@ -759,7 +790,7 @@ export default function Itinerary() {
                         src={p.image}
                         alt={p.name}
                         className="plan-item-img"
-                        onError={(e) => { e.target.src = `https://source.unsplash.com/featured/?travel`; }}
+                        onError={(e) => { e.target.style.display = "none"; }}
                       />
                       <div className="plan-item-info">
                         <div className="plan-item-name">{p.name}</div>
@@ -778,9 +809,11 @@ export default function Itinerary() {
                 </div>
               )}
 
-              {/* AI itinerary view */}
+              {/* Suggested order view */}
               {itinerary && (
                 <div className="itinerary-view">
+                  <p role="status">{itinerary.feasibilityNote || "Visit times and opening hours have not been verified."}</p>
+                  {itinerary.budget?.status === "unverified" && <p>Budget fit is unverified because stop prices are unavailable.</p>}
                   {itinerary.schedule.map((day) => (
                     <div key={day.day} className="itin-day">
                       <div className="itin-day-label">
@@ -791,12 +824,17 @@ export default function Itinerary() {
                           <span className="slot-time">{slot.time}</span>
                           <div className="slot-info">
                             <div className="slot-name">{slot.place.name}</div>
-                            <div className="slot-duration">{slot.duration}</div>
+                            <div className="slot-duration">{slot.start}–{slot.end} · {slot.duration} · Travel {slot.travelMinutes} min ({slot.travelSource === "google_distance_matrix" ? "provider" : "estimate"})</div>
+                            <div className="slot-duration">{slot.timingNote}</div>
                           </div>
                         </div>
                       ))}
                     </div>
                   ))}
+                  {itinerary.unscheduled?.length > 0 && <div role="alert">
+                    <h3>Could not fit these stops</h3>
+                    <ul>{itinerary.unscheduled.map((item, index) => <li key={item.place.placeId || index}>{item.place.name}: {item.reason}</li>)}</ul>
+                  </div>}
                 </div>
               )}
 
@@ -807,7 +845,7 @@ export default function Itinerary() {
                   onClick={generateItinerary}
                   disabled={!planCount || itinLoading}
                 >
-                  {itinLoading ? <span className="btn-spinner" /> : "✨"} AI Generate Itinerary
+                  {itinLoading ? <span className="btn-spinner" /> : "✨"} Suggest Visit Order
                 </button>
 
                 <button className="save-template-btn" onClick={handleSaveDraft} disabled={!planCount}>
@@ -816,7 +854,7 @@ export default function Itinerary() {
 
                 {itinerary && (
                   <button className="confirm-trip-btn" onClick={handleConfirmTrip}>
-                    ✅ Confirm &amp; Save Trip
+                    Save Trip Plan
                   </button>
                 )}
               </div>

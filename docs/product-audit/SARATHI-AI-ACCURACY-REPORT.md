@@ -1,0 +1,7 @@
+# Sarathi travel intelligence accuracy report
+
+**Measured scope:** synthetic classifier, budget, itinerary preservation, Wikipedia identity and research-contract tests. **Live-provider accuracy:** not measured. Do not interpret passing unit tests as destination or historical accuracy.
+
+The research stack has a primary Wikipedia agent, Tavily/Brave web fallback, normalized HTTPS evidence and source-backed claim contracts. Temple chat now resolves the selected Google Place ID on the server, searches by the resolved name/locality, and abstains when evidence is insufficient. The fallback prompt no longer invites generic substitution or a claimed personal visit. Synthetic tests cover identity rejection and bounded searches. Source-to-answer entailment against live pages and timeliness of darshan facts are still unproven.
+
+Evaluation set before staging: Visakhapatnam, Araku, Tirupati, Varanasi, Kerala, Hyderabad, Hampi, one lesser-known temple, same-name temples, and a rural low-information destination. For each, freeze expected Place ID/city, source links and claim categories, all selected stops, cost units and budget arithmetic. Add GPS-denied, provider-outage, rate-limit, and follow-up cases. Score destination relevance, temple identity, citation support, schedule feasibility, arithmetic and latency separately. Require zero invented claims in sampled answers and zero silently dropped stops. No score is published until a human-reviewed fixture set and live responses exist.

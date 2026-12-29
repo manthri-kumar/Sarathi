@@ -94,7 +94,7 @@ async function trainFare({ trainNumber, source, destination, journeyDate, classC
 }
 
 function logErr(fn, err) {
-  console.error(`[RailRadarClient] ${fn} failed${err.response?.status ? ` (HTTP ${err.response.status})` : ""}:`, err.message);
+  console.error(`[RailRadarClient] ${fn} failed${err.response?.status ? ` (HTTP ${err.response.status})` : ""}`);
 }
 
 function errorFromAxios(err) {

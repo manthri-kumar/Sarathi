@@ -5,6 +5,7 @@ const askGroq = require("./groqService.js");
 const T = require("./TransportService");
 const Train = require("./TrainService");
 const Planner = require("./TripPlannerService");
+const { photoProxyUrl } = require("./placePhotoService");
 
 /* ================= STATE MACHINE ================= */
 const ACTIVE = new Set([
@@ -650,6 +651,7 @@ const CATEGORY_WORDS = new Set([
   "resort","resorts","accommodation","accommodations","temple","temples","shrine","shrines",
   "hospital","hospitals","clinic","clinics","pharmacy","bank","banks","atm","atms",
   "fuel","petrol","diesel","cng","gas","station","stations","place","places",
+  "parking","parkings","car","cars","garage","garages","lot","lots",
   "attraction","attractions","spot","spots","good","best","closest","nearest",
   "within","km","kms","kilometer","kilometers","kilometres","m","meter","meters","metres",
 ]);
@@ -692,6 +694,7 @@ const detectIntent = (msg = "") => {
     if (/\btemples?\b/.test(m))                                                            return "nearby_temple";
     if (/\b(restaurants?|dhabas?|caf[ée]s?|dining|eating|foods?)\b/.test(m))               return "nearby_food";
     if (/\b(hotels?|stays?|lodges?|resorts?|accommodations?)\b/.test(m))                    return "nearby_hotel";
+    if (/\b(parkings?|car parks?|parking lots?|parking garages?)\b/.test(m))                return "nearby_parking";
     if (/\b(hospitals?|clinics?|medical|pharmac(?:y|ies))\b/.test(m))                       return "nearby_hospital";
     if (/\b(atms?|banks?)\b/.test(m))                                                       return "nearby_bank";
     if (/\b(petrol|fuel|gas stations?|diesel|cng)\b/.test(m))                               return "nearby_fuel";
@@ -887,7 +890,7 @@ const mapNearbyPlace = (p, origin = null) => {
     distanceKm:   rawKm != null ? Math.round(rawKm * 100) / 100 : null,
     distanceText: formatDistanceText(rawKm),
     image: photoRef
-      ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${photoRef}&key=${process.env.GOOGLE_API_KEY}`
+      ? photoProxyUrl(photoRef, 400)
       : null,
     types: p.types || [],
   };

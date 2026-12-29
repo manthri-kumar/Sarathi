@@ -1,6 +1,8 @@
 "use strict";
 
 const axios = require("axios");
+const { selectPlaces } = require("../services/discoveryClassification");
+const { photoProxyUrl } = require("../services/placePhotoService");
 
 const GOOGLE_KEY = process.env.GOOGLE_API_KEY;
 
@@ -30,9 +32,7 @@ async function geocodeCity(city) {
 function mapPlace(p, origin = null) {
   // Build a photo URL if available
   const photoRef = p.photos?.[0]?.photo_reference;
-  const image = photoRef
-    ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=600&photoreference=${photoRef}&key=${GOOGLE_KEY}`
-    : `https://source.unsplash.com/featured/?${encodeURIComponent(p.name)},travel`;
+  const image = photoProxyUrl(photoRef, 600);
 
   // Derive category tags from Google types
   const TYPE_MAP = {
@@ -67,7 +67,7 @@ function mapPlace(p, origin = null) {
     ),
   ].slice(0, 3);
 
-  if (!tags.length) tags.push("Tourist Spot");
+  if (!tags.length) tags.push("Attraction");
 
   return {
     id:          p.place_id,
@@ -80,6 +80,7 @@ function mapPlace(p, origin = null) {
     image,
     lat:         p.geometry?.location?.lat ?? null,
     lng:         p.geometry?.location?.lng ?? null,
+    distanceKm:  origin && p.geometry?.location ? require("../services/discoveryClassification").distanceKm(origin, p.geometry.location) : null,
     tags,
     description: p.editorial_summary?.overview || null,
   };
@@ -90,7 +91,8 @@ exports.getNearbyPlaces = async (req, res) => {
   try {
     const { lat, lng } = req.query;
 
-    if (!lat || !lng) {
+    const origin = { lat: Number(lat), lng: Number(lng) };
+    if (lat == null || lng == null || !Number.isFinite(origin.lat) || !Number.isFinite(origin.lng) || Math.abs(origin.lat) > 90 || Math.abs(origin.lng) > 180) {
       return res.status(400).json({
         error: "Latitude and Longitude required",
       });
@@ -113,6 +115,7 @@ exports.getNearbyPlaces = async (req, res) => {
             type: "tourist_attraction",
             key: GOOGLE_KEY,
           },
+          timeout: 10000,
         }
       ),
 
@@ -125,6 +128,7 @@ exports.getNearbyPlaces = async (req, res) => {
             type: "restaurant",
             key: GOOGLE_KEY,
           },
+          timeout: 10000,
         }
       ),
 
@@ -137,20 +141,25 @@ exports.getNearbyPlaces = async (req, res) => {
             type: "lodging",
             key: GOOGLE_KEY,
           },
+          timeout: 10000,
         }
       ),
 
       
     ]);
 
+    if ([placesRes, restaurantsRes, hotelsRes].some(({ data }) => !["OK", "ZERO_RESULTS"].includes(data.status))) {
+      return res.status(502).json({ error: "Places provider is temporarily unavailable" });
+    }
+
     res.json({
-      places: (placesRes.data.results || []).map(mapPlace),
-      restaurants: (restaurantsRes.data.results || []).map(mapPlace),
-      hotels: (hotelsRes.data.results || []).map(mapPlace),
+      places: selectPlaces(placesRes.data.results, "", origin, 20, 30).map(({ place }) => mapPlace(place, origin)),
+      restaurants: selectPlaces(restaurantsRes.data.results, "food", origin, 20, 30).map(({ place }) => mapPlace(place, origin)),
+      hotels: (hotelsRes.data.results || []).filter((p) => p.place_id && p.types?.includes("lodging")).map((p) => mapPlace(p, origin)),
     });
 
   } catch (err) {
-    console.error("[getNearbyPlaces]", err.response?.data || err.message);
+    console.error("[getNearbyPlaces] provider request failed", err.response?.status || "");
 
     res.status(500).json({
       error: "Failed to fetch nearby places",
@@ -175,7 +184,7 @@ exports.getNearbyPlaces = async (req, res) => {
 exports.searchPlaces = async (req, res) => {
   const city     = (req.query.city     || "").trim();
   const category = (req.query.category || "").trim().toLowerCase();
-  const limit    = Math.min(parseInt(req.query.limit) || 12, 20);
+  const limit    = Math.min(Math.max(parseInt(req.query.limit, 10) || 12, 1), 20);
 
   if (!city) {
     return res.status(400).json({ error: "city query param is required" });
@@ -228,11 +237,15 @@ exports.searchPlaces = async (req, res) => {
       }
     );
 
+    if (!["OK", "ZERO_RESULTS"].includes(nearbyRes.data.status)) {
+      return res.status(502).json({ error: "Places provider is temporarily unavailable" });
+    }
+
     let results = nearbyRes.data.results || [];
     console.log(`[searchPlaces] nearbysearch returned ${results.length} results`);
 
     /* Step 3 — supplement with text search if needed ------------ */
-    if (results.length < 4) {
+    if (selectPlaces(results, category, coords, 20).length < 4) {
       const query = category
         ? `${keyword} in ${city}`
         : `top tourist places in ${city}`;
@@ -244,6 +257,10 @@ exports.searchPlaces = async (req, res) => {
           timeout: 10000,
         }
       );
+
+      if (!["OK", "ZERO_RESULTS"].includes(textRes.data.status)) {
+        return res.status(502).json({ error: "Places provider is temporarily unavailable" });
+      }
 
       const textResults = textRes.data.results || [];
       console.log(`[searchPlaces] textsearch supplemented ${textResults.length} results`);
@@ -259,14 +276,7 @@ exports.searchPlaces = async (req, res) => {
     }
 
     /* Step 4 — filter, sort, map, return ----------------------- */
-    // Sort by rating desc, then by number of reviews desc
-    results.sort((a, b) => {
-      const ratingDiff = (b.rating || 0) - (a.rating || 0);
-      if (ratingDiff !== 0) return ratingDiff;
-      return (b.user_ratings_total || 0) - (a.user_ratings_total || 0);
-    });
-
-    const places = results.slice(0, limit).map((p) => mapPlace(p, coords));
+    const places = selectPlaces(results, category, coords, limit).map(({ place }) => mapPlace(place, coords));
 
     console.log(`[searchPlaces] returning ${places.length} places for "${city}"`);
     return res.json(places);
@@ -314,12 +324,9 @@ exports.getPlaceDetails = async (req, res) => {
 
     // Build all photo URLs (up to 10)
     const photos = (p.photos || []).slice(0, 10).map((ph) =>
-      `https://maps.googleapis.com/maps/api/place/photo?maxwidth=800&photoreference=${ph.photo_reference}&key=${GOOGLE_KEY}`
-    );
+      photoProxyUrl(ph.photo_reference, 800)
+    ).filter(Boolean);
 
-    if (!photos.length) {
-      photos.push(`https://source.unsplash.com/featured/?${encodeURIComponent(p.name)},travel`);
-    }
 
     const TYPE_MAP = {
       beach:"Beach",hindu_temple:"Temple",mosque:"Mosque",church:"Church",
@@ -329,7 +336,7 @@ exports.getPlaceDetails = async (req, res) => {
     };
 
     const tags = [...new Set((p.types||[]).map(t=>TYPE_MAP[t]).filter(Boolean))].slice(0,4);
-    if (!tags.length) tags.push("Tourist Spot");
+    if (!tags.length) tags.push("Place");
 
     const detail = {
       id:           p.place_id,
@@ -348,6 +355,7 @@ exports.getPlaceDetails = async (req, res) => {
       image:        photos[0],
       openNow:      p.opening_hours?.open_now ?? null,
       hours:        p.opening_hours?.weekday_text || [],
+      openingPeriods: p.opening_hours?.periods || null,
       lat:          p.geometry?.location?.lat ?? null,
       lng:          p.geometry?.location?.lng ?? null,
       website:      p.website || null,

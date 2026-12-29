@@ -148,7 +148,6 @@ const Explore = () => {
     }
 
     setLoading(true);
-
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const lat =
@@ -226,12 +225,13 @@ const Explore = () => {
   }, [fetchFood]);
 
   useEffect(() => {
-    if (locationLoaded) {
+    if (locationLoaded && !selectedCity) {
       fetchData();
     }
   }, [
     locationLoaded,
     fetchData,
+    selectedCity,
   ]);
 
   useEffect(() => {
@@ -248,8 +248,11 @@ const Explore = () => {
     setLocationName(
       selectedCity.city
     );
+    setLocationLoaded(true);
 
     setLoading(true);
+
+    const controller = new AbortController();
 
     const fetchSelectedCity =
       async () => {
@@ -259,20 +262,23 @@ const Explore = () => {
             foodRes,
           ] = await Promise.all([
             fetch(
-              `${API_BASE}/api/places?lat=${selectedCity.lat}&lng=${selectedCity.lng}`
+              `${API_BASE}/api/places?lat=${selectedCity.lat}&lng=${selectedCity.lng}`,
+              { signal: controller.signal }
             ),
             fetch(
               `${API_BASE}/api/food?city=${encodeURIComponent(
                 selectedCity.city
-              )}`
+              )}`,
+              { signal: controller.signal }
             ),
           ]);
 
+          if (!placesRes.ok) throw new Error(`Places API returned ${placesRes.status}`);
           const placesData =
             await placesRes.json();
 
           const foodData =
-            await foodRes.json();
+            foodRes.ok ? await foodRes.json() : {};
 
           setPlaces(
             placesData.places || []
@@ -292,6 +298,7 @@ const Explore = () => {
               : []
           );
         } catch (error) {
+          if (error.name === "AbortError") return;
           console.error(
             "Error fetching selected city data:",
             error
@@ -299,12 +306,15 @@ const Explore = () => {
 
           setFoods([]);
         } finally {
-          setLoading(false);
-          setFoodLoading(false);
+          if (!controller.signal.aborted) {
+            setLoading(false);
+            setFoodLoading(false);
+          }
         }
       };
 
     fetchSelectedCity();
+    return () => controller.abort();
   }, [selectedCity]);
 
   return (
@@ -336,7 +346,7 @@ const Explore = () => {
           showGreeting={false}
         />
 
-        {!locationLoaded && (
+        {!locationLoaded && !selectedCity && (
           <div
             style={{
               padding: "20px",

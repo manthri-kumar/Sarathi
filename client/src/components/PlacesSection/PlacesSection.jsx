@@ -2,10 +2,6 @@ import { useState, useEffect } from "react";
 import "./PlacesSection.css";
 import { useTranslation } from "react-i18next";
 
-import img1 from "../../assets/Hero/img1.png";
-import img2 from "../../assets/Hero/img2.png";
-import img3 from "../../assets/Hero/img3.png";
-import img4 from "../../assets/Hero/img4.png";
 
 /**
  * Concise, general destination descriptions used to enrich the
@@ -17,36 +13,7 @@ import img4 from "../../assets/Hero/img4.png";
  * Fields with no reliable specific value use neutral fallback
  * labels rather than invented precision.
  */
-const POPULAR_PLACE_DETAILS = {
-  Visakhapatnam: {
-    description:
-      "A vibrant coastal city known for its scenic beaches, dramatic coastline, hilltop viewpoints and laid-back seaside parks — a favourite for both relaxation and exploring nearby attractions.",
-    bestTime: "Oct - Mar",
-    timeRequired: "2 - 3 days",
-    entryFee: "Free / varies",
-  },
-  Kerala: {
-    description:
-      "Known as God's Own Country, Kerala offers tranquil backwaters, palm-lined beaches, misty hill stations, lush greenery and rich cultural experiences.",
-    bestTime: "Sep - Mar",
-    timeRequired: "4 - 6 days",
-    entryFee: "Free / varies",
-  },
-  Hyderabad: {
-    description:
-      "A city steeped in heritage — famous for the iconic Charminar, grand palaces and forts, legendary biryani, and a thriving modern city life alongside its old-world charm.",
-    bestTime: "Oct - Feb",
-    timeRequired: "2 - 3 days",
-    entryFee: "Free / varies",
-  },
-  Kashmir: {
-    description:
-      "Often called Heaven on Earth, Kashmir is defined by dramatic Himalayan scenery, serene valleys, picturesque lakes and beautifully landscaped Mughal gardens.",
-    bestTime: "Apr - Jun · Dec - Feb",
-    timeRequired: "5 - 7 days",
-    entryFee: "Free / varies",
-  },
-};
+const POPULAR_PLACE_DETAILS = {};
 
 /**
  * Merges a destination object with its known details. Real data
@@ -60,7 +27,7 @@ const mergedDetailsFor = (destination) => {
     description: destination.description || fallback.description || "Information varies — check locally for the latest details.",
     bestTime: destination.bestTime || fallback.bestTime || "Check locally",
     timeRequired: destination.timeRequired || fallback.timeRequired || "Varies",
-    entryFee: destination.entryFee || fallback.entryFee || "Free / varies",
+    entryFee: destination.entryFee || fallback.entryFee || "Check with venue",
   };
 };
 
@@ -91,53 +58,7 @@ const PlacesSection = ({
     };
   }, [selectedDestination]);
 
-  const defaultPlaces = [
-    {
-      name: "Visakhapatnam",
-      location: "Andhra Pradesh, India",
-      image: img1,
-      lat: 17.6868,
-      lng: 83.2185,
-      badge: "Trending",
-      rating: "4.7",
-      reviews: "1.2k",
-    },
-    {
-      name: "Kerala",
-      location: "God's Own Country",
-      image: img3,
-      lat: 10.8505,
-      lng: 76.2711,
-      badge: "Popular",
-      rating: "4.8",
-      reviews: "2.5k",
-    },
-    {
-      name: "Hyderabad",
-      location: "Telangana, India",
-      image: img2,
-      lat: 17.385,
-      lng: 78.4867,
-      badge: "Top Rated",
-      rating: "4.6",
-      reviews: "1.8k",
-    },
-    {
-      name: "Kashmir",
-      location: "Heaven on Earth",
-      image: img4,
-      lat: 34.0837,
-      lng: 74.7973,
-      badge: "Popular Destination",
-      rating: "4.9",
-      reviews: "3.1k",
-    },
-  ];
-
-  const destinationData =
-    places?.length > 0
-      ? places
-      : defaultPlaces;
+  const destinationData = places || [];
 
   const handleNavigate = (destination) => {
     if (!destination?.lat || !destination?.lng) {
@@ -170,7 +91,7 @@ const PlacesSection = ({
 
     <div className="destinations-title-group">
       <h2>{title || t("popularPlaces")}</h2>
-      <p>Top destinations across India</p>
+      <p>Places returned by the location provider</p>
     </div>
 
   </div>
@@ -179,49 +100,41 @@ const PlacesSection = ({
 
 </div>
 
+      {destinationData.length === 0 && <p role="status">No verified places found here. Try another city or check again later.</p>}
       <div className="destinations-grid">
 
         {destinationData.map((destination, index) => {
 
-          const image =
-            destination.image ||
-            img1;
+          const image = destination.image;
 
           const location =
             destination.location ||
-            destination.vicinity ||
-            "India";
+            destination.address || destination.vicinity || "Address unavailable";
 
-          const rating =
-            destination.rating || "4.5";
+          const rating = destination.rating;
 
-          const reviews =
-            destination.reviews || "1k";
+          const reviews = destination.reviewCount ?? destination.reviews;
 
-          const badge =
-            destination.badge ||
-            "Popular";
+          const badge = destination.badge;
 
           return (
 
             <div
-              key={index}
+              key={destination.placeId || destination.id || index}
               className="destination-card"
             >
 
               <div className="destination-image">
 
-                <img
+                {image ? <img
                   src={image}
                   alt={destination.name}
-                  onError={(e) => {
-                    e.target.src = img1;
-                  }}
-                />
+                  onError={(e) => { e.currentTarget.style.display = "none"; }}
+                /> : <span className="destination-image-placeholder">Photo unavailable</span>}
 
                 <div className="image-fade"></div>
 
-                <span
+                {badge && <span
                   className={`destination-badge ${
                     index === 0
                       ? "trending"
@@ -233,7 +146,7 @@ const PlacesSection = ({
                   }`}
                 >
                   {badge}
-                </span>
+                </span>}
 
                 <div className="destination-content">
 
@@ -247,12 +160,7 @@ const PlacesSection = ({
 
                   <div className="destination-footer">
 
-                    <div className="destination-rating">
-                      ⭐ {rating}
-                      <span>
-                        ({reviews})
-                      </span>
-                    </div>
+                    {rating != null && <div className="destination-rating">⭐ {rating}{reviews != null && <span> ({reviews})</span>}</div>}
 
                     <button
                       className="explore-btn"
@@ -295,11 +203,11 @@ const PlacesSection = ({
             <div className="popular-place-modal-content">
 
               <div className="popular-place-modal-image">
-                <img
-                  src={selectedDestination.image || img1}
+                {selectedDestination.image ? <img
+                  src={selectedDestination.image}
                   alt={`View of ${selectedDestination.name}`}
-                  onError={(e) => { e.target.src = img1; }}
-                />
+                  onError={(e) => { e.currentTarget.style.display = "none"; }}
+                /> : <span>Photo unavailable</span>}
                 <div className="popular-place-modal-image-fade" />
                 <button
                   className="popular-place-modal-close"
@@ -315,17 +223,13 @@ const PlacesSection = ({
                   {selectedDestination.name}
                 </h3>
                 <p className="popular-place-modal-location">
-                  {selectedDestination.location || selectedDestination.vicinity || "India"}
+                  {selectedDestination.location || selectedDestination.address || selectedDestination.vicinity || "Address unavailable"}
                 </p>
 
                 <div className="popular-place-modal-rating">
-                  <span>⭐ {selectedDestination.rating || "4.5"}</span>
-                  <span className="popular-place-modal-reviews">
-                    ({selectedDestination.reviews || "1k"} reviews)
-                  </span>
-                  <span className="popular-place-modal-badge">
-                    {selectedDestination.badge || "Popular"}
-                  </span>
+                  {selectedDestination.rating != null && <span>⭐ {selectedDestination.rating}</span>}
+                  {(selectedDestination.reviewCount ?? selectedDestination.reviews) != null && <span className="popular-place-modal-reviews">({selectedDestination.reviewCount ?? selectedDestination.reviews} reviews)</span>}
+                  {selectedDestination.badge && <span className="popular-place-modal-badge">{selectedDestination.badge}</span>}
                 </div>
 
                 <p className="popular-place-modal-description">

@@ -1,0 +1,118 @@
+:root {
+  --sarathi-bg: #07110e;
+  --sarathi-panel: #101d18;
+  --sarathi-panel-raised: #15251e;
+  --sarathi-line: rgba(187, 224, 200, 0.16);
+  --sarathi-text: #f3f7f4;
+  --sarathi-muted: #b5c9bb;
+  --sarathi-accent: #36d578;
+}
+
+html { scroll-behavior: smooth; }
+body { background: var(--sarathi-bg); color: var(--sarathi-text); }
+button, input, select, textarea { font: inherit; }
+button { touch-action: manipulation; }
+
+.dashboard .main-content {
+  background: var(--sarathi-bg);
+  padding-inline: clamp(16px, 3vw, 48px);
+}
+
+.trip-page, .mytrips-wrapper, .saved-wrapper, .profile-page {
+  width: min(100%, 1320px);
+  margin-inline: auto;
+}
+
+.trip-header h1, .mytrips-header h1, .saved-header h1,
+.location-header h2, .itin-title {
+  font-size: clamp(1.9rem, 3vw, 3rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.trip-header p, .mytrips-header p, .saved-header p,
+.location-header p, .itin-subtitle {
+  color: var(--sarathi-muted);
+  line-height: 1.6;
+}
+
+.trip-form-card, .budget-card, .trip-card, .saved-card,
+.profile-box, .glass-card {
+  border: 1px solid var(--sarathi-line);
+  background: var(--sarathi-panel);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.16);
+}
+
+.trip-input, .edit-form input, .modal-box input, .modal-box textarea {
+  border-color: var(--sarathi-line);
+  background: #0b1712;
+  color: var(--sarathi-text);
+}
+
+.budget-row {
+  gap: 16px;
+  border-bottom: 1px solid rgba(187, 224, 200, 0.09);
+}
+
+.budget-row > :last-child { font-variant-numeric: tabular-nums; text-align: right; }
+.budget-total { font-variant-numeric: tabular-nums; }
+
+.trip-card, .saved-card { overflow: hidden; transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+.trip-card:hover, .saved-card:hover { border-color: rgba(54, 213, 120, 0.48); }
+
+.sidebar { background: linear-gradient(160deg, #10231a 0%, #08120e 54%, #060e0b 100%); border-right-color: var(--sarathi-line); }
+.sidebar .menu { gap: 6px; }
+.sidebar .menu li { min-height: 44px; border: 1px solid transparent; }
+.sidebar .menu li.active { background: #36d578; color: #06120b; box-shadow: 0 8px 24px rgba(20, 108, 53, 0.24); }
+.sidebar .menu li:hover:not(.active) { border-color: var(--sarathi-line); background: #183026; }
+
+.places-panel, .plan-panel, .help-card, .place-card, .meta-chip,
+.itin-day, .trip-summary-card, .day-card, .chat-card {
+  border-color: var(--sarathi-line);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.12);
+}
+.itin-slot { border-left: 2px solid var(--sarathi-accent); padding-left: 14px; }
+.slot-time { font-variant-numeric: tabular-nums; }
+.slot-duration, .place-addr, .plan-item-addr { color: var(--sarathi-muted); }
+.chat-panel { border-color: var(--sarathi-line); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4); }
+.chat-row.bot .chat-bubble { background: #15271d; border-color: var(--sarathi-line); }
+.chat-row.user .chat-bubble { background: var(--sarathi-accent); }
+.chat-sources a { overflow-wrap: anywhere; }
+.inline-notice { border: 1px solid var(--sarathi-line); border-radius: 12px; padding: 12px 16px; color: var(--sarathi-text); background: var(--sarathi-panel-raised); }
+
+.trip-actions, .saved-actions { flex-wrap: wrap; }
+.trip-actions button, .trip-actions a, .saved-actions button, .saved-actions a {
+  min-height: 44px;
+}
+
+.trip-photo-empty, .saved-photo-empty {
+  background: linear-gradient(135deg, #173629, #0c2118);
+  color: var(--sarathi-muted);
+  letter-spacing: 0.01em;
+}
+
+:where(.dashboard, .trip-page, .itin-layout, .chat-panel) :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid #75ec9f;
+  outline-offset: 3px;
+}
+
+@media (max-width: 768px) {
+  .dashboard .main-content { padding-inline: 16px; }
+  .trip-page { padding-inline: 0; }
+  .trip-grid { grid-template-columns: 1fr; }
+  .trip-form-card, .budget-card { padding: 20px; border-radius: 18px; }
+  .budget-row, .budget-total { align-items: flex-start; }
+  .chat-panel { width: min(100vw, 400px); max-height: 100dvh; }
+}
+
+@media (max-width: 390px) {
+  .dashboard .main-content { padding-inline: 12px; }
+  .trip-form-card, .budget-card { padding: 16px; }
+  .trip-actions button, .trip-actions a, .saved-actions button, .saved-actions a { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .trip-card, .saved-card { transition: none; }
+}

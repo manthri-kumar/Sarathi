@@ -1,0 +1,87 @@
+# Sarathi intended release file manifest
+
+Generated from the working tree before commit. These files were staged for the reviewed release; deployment was pending when this manifest was written.
+
+The following source, test, configuration-example, and product-audit files are intended for the release:
+
+- client/.npmrc
+- client/package-lock.json
+- client/package.json
+- client/src/App.js
+- client/src/components/Auth/AuthPage.js
+- client/src/components/ChatPanel/ChatPanel.jsx
+- client/src/components/PlacesSection/PlacesSection.jsx
+- client/src/components/PlacesSection/RecommendedPlaces.jsx
+- client/src/components/temple/TempleDetailsPage.jsx
+- client/src/firebase/firebase.js
+- client/src/config.test.js
+- client/src/pages/DayPlanner.jsx
+- client/src/pages/Explore.jsx
+- client/src/pages/Itinerary.jsx
+- client/src/pages/mytrips.css
+- client/src/pages/MyTrips.jsx
+- client/src/pages/Profile.jsx
+- client/src/pages/saved.css
+- client/src/services/inboxService.js
+- client/src/pages/Saved.jsx
+- client/src/pages/TempleExplorer.jsx
+- client/src/pages/TripPlanner.jsx
+- client/src/styles/product-polish.css
+- docs/product-audit/SARATHI-AI-ACCURACY-REPORT.md
+- docs/product-audit/SARATHI-API-AUDIT.md
+- docs/product-audit/SARATHI-COMPETITOR-ANALYSIS.md
+- docs/product-audit/SARATHI-FUNCTIONALITY-AUDIT.md
+- docs/product-audit/SARATHI-IMPLEMENTATION-ROADMAP.md
+- docs/product-audit/SARATHI-LAUNCH-READINESS.md
+- docs/product-audit/SARATHI-PRODUCT-VISION-AUDIT.md
+- docs/product-audit/SARATHI-RELEASE-MANIFEST.md
+- docs/product-audit/SARATHI-TEST-RESULTS.md
+- docs/product-audit/SARATHI-UI-UX-AUDIT.md
+- server/controllers/dayPlannerController.js
+- server/controllers/itineraryController.js
+- server/controllers/placesController.js
+- server/controllers/recommendationController.js
+- server/controllers/templeController.js
+- server/controllers/tripPlannerController.js
+- server/middleware/providerRateLimit.js
+- server/models/SavedTrip.js
+- server/package-lock.json
+- server/package.json
+- server/routes/authRoutes.js
+- server/routes/chat.js
+- server/routes/dayPlannerRoutes.js
+- server/routes/foodRoutes.js
+- server/routes/geocode.js
+- server/routes/itineraryRoutes.js
+- server/routes/placesRoutes.js
+- server/routes/recommendationRoutes.js
+- server/routes/templeRoutes.js
+- server/routes/tripPlanner.js
+- server/server.js
+- server/services/budget/BudgetCalculationService.js
+- server/services/BudgetService.js
+- server/services/ConversationService.js
+- server/services/discoveryClassification.js
+- server/services/itinerary/ScheduleService.js
+- server/services/placePhotoService.js
+- server/services/PlacesService.js
+- server/services/research/templeIdentity.js
+- server/services/research/webResearchAgent.js
+- server/services/researchService.js
+- server/services/templePromptBuilder.js
+- server/services/transport/RailRadarClient.js
+- server/services/TransportService.js
+- server/services/TripPlannerService.js
+- server/tests/budgetCalculation.test.js
+- server/tests/chatIntent.test.js
+- server/tests/discoveryClassification.test.js
+- server/tests/discoveryController.test.js
+- server/tests/itineraryController.test.js
+- server/tests/placePhotoService.test.js
+- server/tests/profileRoute.test.js
+- server/tests/providerRateLimit.test.js
+- server/tests/researchProviders.test.js
+- server/tests/scheduleService.test.js
+- server/tests/templeIdentity.test.js
+
+Explicitly excluded: `.env` files including `.env.example`; tracked `server/node_modules/**` installation churn; untracked `docs/production-readiness/**`; untracked `pace cr-at-eolqq`; ignored credentials.

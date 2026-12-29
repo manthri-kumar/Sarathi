@@ -11,6 +11,7 @@ const MyTrips = () => {
   const [editingTrip, setEditingTrip] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [saveMessage, setSaveMessage] = useState("");
 
   const token = localStorage.getItem("token");
 
@@ -96,48 +97,19 @@ const MyTrips = () => {
     }
   };
 
-  /* 🔥 FIXED SAVE TO SAVED PAGE (USERWISE) */
-  const handleSavePage = (trip) => {
-    let user = {};
+  const handleSavePage = async (trip) => {
+    setSaveMessage("");
     try {
-      user = JSON.parse(localStorage.getItem("user")) || {};
-    } catch {
-      user = {};
+      await axios.post(`${API_URL}/api/saved`, {
+        name: trip.name, destination: trip.destination, places: trip.places,
+        travellers: trip.travellers, startDate: trip.startDate || trip.date,
+        endDate: trip.endDate, itinerary: trip.itinerary, budget: trip.budget,
+        note: trip.note, image: trip.image,
+      }, { headers: { Authorization: `Bearer ${token}` } });
+      setSaveMessage("Trip saved to your account.");
+    } catch (error) {
+      setSaveMessage(error.response?.status === 400 ? "This trip is already saved." : "Could not save this trip. Please try again.");
     }
-
-    const userId =
-      user._id || user.id || user.email || "guest";
-
-    const key = `savedTrips_${userId}`;
-
-    let oldSaved = [];
-    try {
-      const parsedSaved = JSON.parse(localStorage.getItem(key));
-      oldSaved = Array.isArray(parsedSaved) ? parsedSaved : [];
-    } catch {
-      oldSaved = [];
-    }
-
-    const exists = oldSaved.some(
-      (item) =>
-        item.name === trip.name &&
-        item.date === trip.date &&
-        item.time === trip.time
-    );
-
-    if (exists) {
-      alert("Already saved");
-      return;
-    }
-
-    const updated = [...oldSaved, trip];
-
-    localStorage.setItem(
-      key,
-      JSON.stringify(updated)
-    );
-
-    alert("Trip saved successfully!");
   };
 
   /* EDIT SAVE */
@@ -206,6 +178,7 @@ const MyTrips = () => {
               Manage and revisit your saved journeys
             </p>
           </div>
+          {saveMessage && <p className="inline-notice" role="status">{saveMessage}</p>}
 
           {loading ? (
             <div className="empty-state">
@@ -235,13 +208,8 @@ const MyTrips = () => {
                   key={trip._id}
                   className="trip-card"
                 >
-                  <img
-                    src={
-                      trip.image ||
-                      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800"
-                    }
-                    alt={trip.name ? `${trip.name} trip` : "Saved trip destination"}
-                  />
+                  {trip.image ? <img src={trip.image} alt={trip.name ? `${trip.name} destination` : "Trip destination"} />
+                    : <div className="trip-photo-empty">Destination photo unavailable</div>}
 
                   <div className="trip-content">
 
