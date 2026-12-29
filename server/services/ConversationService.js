@@ -759,7 +759,10 @@ const looksLikeStepAnswer = (step, raw) => {
     case "bus_type":     return /^[1-5]$/.test(lower) || /ordinary|express|luxury|sleeper|ac/.test(lower);
     case "flight_class": return /^[1-3]$/.test(lower) || /economy|business|premium/.test(lower);
     case "hotel":        return /^[1-3]$/.test(lower) || /budget|standard|luxury|no|skip|none/.test(lower);
-    case "source": case "destination": return lower.split(" ").length <= 4;
+    case "destination":
+      if (/^(budget breakdown|transport options?|hotels?|nearby hotels?|weather forecast|best time to visit|food recommendations?|places near me|food near me)$/.test(lower)) return false;
+      return lower.split(" ").length <= 4;
+    case "source": return lower.split(" ").length <= 4;
     default: return false;
   }
 };

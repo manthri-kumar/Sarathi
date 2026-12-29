@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseDays, isBroadOrigin, wantsDestinationHelp, suggestedDestination, destinationGuidance } = require("../services/TripInputService");
+const { parseDays, isBroadOrigin, wantsDestinationHelp, suggestedDestination, destinationGuidance, budgetGuidance } = require("../services/TripInputService");
 
 test("trip duration parses weeks as seven days and rejects ambiguous or oversized input", () => {
   assert.equal(parseDays("1 week"), 7);
@@ -19,6 +19,7 @@ test("broad Kerala origin requires a city before a priced route", () => {
 
 test("destination uncertainty preserves the trip and does not invent a national route", () => {
   assert.equal(wantsDestinationHelp("i dont have any idea you plan for me"), true);
+  assert.equal(wantsDestinationHelp("I don't have an idea; please plan for me within this budget"), true);
   assert.equal(wantsDestinationHelp("i want to visit all of places"), true);
   assert.equal(wantsDestinationHelp("a mix"), true);
   assert.equal(wantsDestinationHelp("Alappuzha"), false);
@@ -28,4 +29,12 @@ test("destination uncertainty preserves the trip and does not invent a national 
   assert.match(answer, /₹428 per person per day/);
   assert.match(answer, /starting from \*\*Kochi\*\*/);
   assert.doesNotMatch(answer, /Delhi|Agra|Jaipur|Varanasi/);
+});
+
+test("budget follow-up gives an arithmetic ceiling rather than fabricated prices", () => {
+  const answer = budgetGuidance({ source: "Kochi", travellers: 2, days: 7, budget: 6000 });
+  assert.match(answer, /₹6,000 total/);
+  assert.match(answer, /₹428 per person per day/);
+  assert.match(answer, /spending ceiling, not a quoted price/);
+  assert.match(answer, /destination and travel mode/);
 });

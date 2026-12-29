@@ -12,7 +12,7 @@ const parseDays = (input) => {
 
 const isBroadOrigin = (input) => /^(kerala|tamil nadu|karnataka|goa|maharashtra|rajasthan|india)$/i.test(String(input || "").trim());
 
-const wantsDestinationHelp = (input) => /\b(no idea|don'?t know|dont know|you plan|suggest|recommend|choose for me|surprise me|all (?:the )?places|all of (?:the )?places|anywhere)\b/i.test(String(input || "")) || /^(nature|temples?|beaches?|mix|a mix)$/i.test(String(input || "").trim());
+const wantsDestinationHelp = (input) => /\b(no idea|don'?t know|dont know|don'?t have (?:an? )?idea|plan for me|you plan|suggest|recommend|choose for me|surprise me|all (?:the )?places|all of (?:the )?places|anywhere)\b/i.test(String(input || "")) || /^(nature|temples?|beaches?|mix|a mix)$/i.test(String(input || "").trim());
 const suggestedDestination = (trip) => /^kochi$|^ernakulam$/i.test(trip.source || "") ? "Alappuzha" : null;
 
 const destinationGuidance = (trip) => {
@@ -31,4 +31,13 @@ const destinationGuidance = (trip) => {
   return `I have your plan as **${context}**, starting from **${trip.source || "your city"}**. I can suggest a compact route${scope}; trying to cover every place would not fit the time or budget.${budgetNote}${localIdea}\n\nWould you like this shorter local option, or do you have a destination in mind? Name a destination and I'll check its route before the cost breakdown.`;
 };
 
-module.exports = { parseDays, isBroadOrigin, wantsDestinationHelp, suggestedDestination, destinationGuidance };
+const budgetGuidance = (trip) => {
+  const total = Number(trip.budget);
+  if (!Number.isFinite(total) || total <= 0) return "You have not set a total budget yet. Name a destination so I can estimate transport, stay, food, local travel, and activities.";
+  const people = Math.max(1, Number(trip.travellers) || 1);
+  const days = Math.max(1, Number(trip.days) || 1);
+  const perPersonDay = Math.floor(total / people / days);
+  return `Your **₹${total.toLocaleString("en-IN")} total** for **${people} traveller${people === 1 ? "" : "s"}** over **${days} days** allows at most **₹${perPersonDay.toLocaleString("en-IN")} per person per day** for transport, lodging, food, activities, and local travel combined. This is a spending ceiling, not a quoted price. I need a destination and travel mode before I can give an itemized estimate. For a tight budget, fewer overnight stays or local day trips may be more realistic.\n\n${destinationGuidance(trip)}`;
+};
+
+module.exports = { parseDays, isBroadOrigin, wantsDestinationHelp, suggestedDestination, destinationGuidance, budgetGuidance };

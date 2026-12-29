@@ -481,6 +481,10 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         return res.json({ reply: TripInput.destinationGuidance(s.trip), plannerStep: s.step });
       }
 
+      if (s.step === "destination" && /^budget breakdown$/i.test(raw.trim())) {
+        return res.json({ reply: TripInput.budgetGuidance(s.trip), plannerStep: s.step });
+      }
+
       if (offTopicIntent === "greeting") {
         const reply = pickGreeting();
         await Ctx.updateSessionContext(s, raw, reply, {
