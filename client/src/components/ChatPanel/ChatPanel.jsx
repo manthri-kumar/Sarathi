@@ -36,6 +36,7 @@ const classifyReply = (msg, isTempleMode) => {
 };
 
 const getFollowUps = (msg, isTempleMode, askedSet) => {
+  if (msg.plannerStep) return [];
   if (msg.followUps?.length) return msg.followUps.filter((f) => !askedSet.has(f)).slice(0, 4);
 
   const pool = FOLLOWUP_POOLS[classifyReply(msg, isTempleMode)] || FOLLOWUP_POOLS.general;

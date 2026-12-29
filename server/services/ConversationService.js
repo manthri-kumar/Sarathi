@@ -750,7 +750,8 @@ const looksLikeStepAnswer = (step, raw) => {
   if (lower.endsWith("?")) return false;
   if (/^(what|why|how|when|where|which|who|tell me|explain|is |are |can |should |best )/.test(lower)) return false;
   switch (step) {
-    case "travellers": case "days": case "car_mileage": return /\d/.test(lower);
+    case "travellers": case "car_mileage": return /\d/.test(lower);
+    case "days": return /\d/.test(lower) || /^(a|one|two|three|four)\s+(day|days|week|weeks)$/.test(lower);
     case "budget":       return lower === "skip" || /\d/.test(lower);
     case "transport":    return /^[1-4]$/.test(lower) || /train|car|bus|flight/.test(lower);
     case "train_class":  return /^[1-5]$/.test(lower) || /general|sleeper|3\s?ac|2\s?ac|1\s?ac/.test(lower);

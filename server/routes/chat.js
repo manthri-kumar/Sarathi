@@ -6,6 +6,7 @@ const ChatSession = require("../models/ChatSession");
 const Trip = require("../models/Trip");
 const C           = require("../services/ConversationService");
 const Ctx         = require("../services/ContextService");
+const TripInput   = require("../services/TripInputService");
 const requireAuth = require("../middleware/authMiddleware");
 const { providerRateLimit } = require("../middleware/providerRateLimit");
 const { research } = require("../services/researchService");
@@ -45,7 +46,7 @@ const advance = async (s, res, prefix = "") => {
     return res.json(C.Planner.buildSummary(s.trip));
   }
   await saveSession(s);
-  return res.json({ reply: prefix + C.QUESTION[s.step] });
+  return res.json({ reply: prefix + C.QUESTION[s.step], plannerStep: s.step });
 };
 
 const finalizeTransport = async (s, res, details) => {
@@ -474,6 +475,12 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
     if (!C.looksLikeStepAnswer(s.step, raw)) {
       const offTopicIntent = C.detectIntent(raw);
 
+      if (s.step === "destination" && TripInput.wantsDestinationHelp(raw)) {
+        s.trip.suggestedDestination = TripInput.suggestedDestination(s.trip);
+        await saveSession(s);
+        return res.json({ reply: TripInput.destinationGuidance(s.trip), plannerStep: s.step });
+      }
+
       if (offTopicIntent === "greeting") {
         const reply = pickGreeting();
         await Ctx.updateSessionContext(s, raw, reply, {
@@ -551,10 +558,16 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
     }
 
     if (s.step === "source") {
-      s.trip.source =
+      const source =
         ["current", "use current", "📍"].some((x) => lower.includes(x)) && city
           ? city
           : C.clean(raw);
+      if (TripInput.isBroadOrigin(source)) {
+        s.trip.sourceRegion = source;
+        await saveSession(s);
+        return res.json({ reply: `${source} is a region. Which **city or town** are you starting from? I need that to estimate a real route and transport cost.`, plannerStep: "source" });
+      }
+      s.trip.source = source;
       return advance(s, res, "Got it 👍\n\n");
     }
 
@@ -567,9 +580,9 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
     }
 
     if (s.step === "days") {
-      const d = parseInt(raw);
-      if (!d || d < 1)
-        return res.json({ reply: "Please enter a valid number of days." });
+      const d = TripInput.parseDays(raw);
+      if (!d)
+        return res.json({ reply: "Please enter 1–30 days, for example '7 days' or '1 week'.", plannerStep: "days" });
       s.trip.days = d;
       return advance(s, res);
     }
@@ -592,7 +605,21 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
     }
 
     if (s.step === "destination") {
-      s.trip.destination = C.clean(raw);
+      if (TripInput.wantsDestinationHelp(raw)) {
+        s.trip.suggestedDestination = TripInput.suggestedDestination(s.trip);
+        await saveSession(s);
+        return res.json({ reply: TripInput.destinationGuidance(s.trip), plannerStep: s.step });
+      }
+      if (/^(no|not that|another option)$/i.test(raw.trim())) {
+        return res.json({ reply: "Okay. Tell me a destination or the kind of place you prefer, and I'll keep your trip details.", plannerStep: s.step });
+      }
+      if (/^(yes|sure|that one|sounds good)$/i.test(raw.trim()) && !s.trip.suggestedDestination) {
+        return res.json({ reply: "Which destination do you mean? Please name a city or place so I can check the route.", plannerStep: s.step });
+      }
+      s.trip.destination = /^(yes|sure|that one|sounds good)$/i.test(raw.trim())
+        ? s.trip.suggestedDestination
+        : C.clean(raw);
+      delete s.trip.suggestedDestination;
       s.activeCity = s.trip.destination;
       s.trip.itinerary = null;
       return advance(s, res, `Lovely — **${s.trip.destination}** it is.\n\n`);
