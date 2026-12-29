@@ -49,7 +49,9 @@ function classifyPlace(place, category = "", origin = null, maxDistanceKm = 50) 
   const specific = allowed.some((type) => type !== "tourist_attraction" && types.has(type));
   const rating = Number.isFinite(place.rating) ? place.rating : 0;
   const reviews = Number.isFinite(place.user_ratings_total) ? place.user_ratings_total : 0;
-  return { place, distanceKm: distance, score: (specific ? 30 : 10) + rating * 3 + Math.log1p(reviews) - (distance || 0) * 0.5 };
+  // A small category bonus keeps genuine attractions eligible without letting
+  // low-review temples outrank widely visited landmarks by type alone.
+  return { place, distanceKm: distance, score: (specific ? 6 : 0) + rating * 4 + Math.log1p(reviews) * 3 - (distance || 0) * 0.3 };
 }
 
 function selectPlaces(results, category = "", origin = null, limit = 20, maxDistanceKm = 50) {

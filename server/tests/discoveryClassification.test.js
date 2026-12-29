@@ -31,3 +31,9 @@ test("category, distance and place ID are enforced", () => {
   assert.deepEqual(results.map(({ place: p }) => p.place_id), ["temple"]);
   assert.equal(classifyPlace(place("food", ["restaurant"]), "food", origin)?.place.place_id, "food");
 });
+
+test("widely reviewed landmarks can outrank small temples in general discovery", () => {
+  const landmark = { ...place("Stone Chariot", ["tourist_attraction"]), rating: 4.8, user_ratings_total: 15518 };
+  const temple = { ...place("Small temple", ["hindu_temple"]), rating: 4.8, user_ratings_total: 60 };
+  assert.deepEqual(selectPlaces([temple, landmark], "", origin).map(({ place: p }) => p.place_id), ["Stone Chariot", "Small temple"]);
+});

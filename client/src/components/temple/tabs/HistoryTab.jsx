@@ -85,10 +85,6 @@ const deriveQuickFacts = (templeName, address, story) => {
     facts.push({ icon: "📍", label: "Location", value: loc });
   }
 
-  // Established — first timeline entry title.
-  const est = story?.timeline?.[0]?.title;
-  if (est) facts.push({ icon: "📅", label: "Established", value: est });
-
   // Dynasties — extract capitalized dynasty mentions from history text.
   const histText = [
     story?.historicalConstruction?.content?.join(" "),
@@ -362,7 +358,7 @@ export default function HistoryTab({ content, sources = [], history, loading, te
                   </li>
                 ))}
               </ul>
-              <p className="hs-disclaimer">Sourced from verified public references. Not AI-generated.</p>
+              <p className="hs-disclaimer">History is drawn from the linked source. Check important dates and claims with the temple or an authoritative reference before relying on them.</p>
             </div>
           </section>
         </Reveal>

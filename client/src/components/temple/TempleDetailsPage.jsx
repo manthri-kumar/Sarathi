@@ -251,6 +251,8 @@ function TempleDetailsPageInner() {
                 key={tab.id}
                 className={`tdp-tab ${activeTab === tab.id ? "active" : ""}`}
                 onClick={() => handleTabChange(tab.id)}
+                aria-label={tab.label}
+                aria-pressed={activeTab === tab.id}
               >
                 <span className="tdp-tab-icon">{tab.icon}</span>
                 <span className="tdp-tab-label">{tab.label}</span>

@@ -21,6 +21,8 @@ const { extractSections, getSectionForQuestion } = require("../services/sectionE
 const { buildTemplePrompt }                = require("../services/templePromptBuilder");
 const { research }                         = require("../services/researchService");
 const { resolveTempleIdentity }            = require("../services/research/templeIdentity");
+const { matchesNamedTemple }               = require("../services/templeSearchFilter");
+const { buildTimeline }                    = require("../services/templeTimeline");
 const { photoProxyUrl }                    = require("../services/placePhotoService");
 
 const GOOGLE_PLACES_KEY = process.env.GOOGLE_PLACES_KEY || process.env.GOOGLE_API_KEY;
@@ -135,36 +137,6 @@ const buildSection = (sections, headingKeywords, displayTitle) => {
   const paras = splitParagraphs(match.text);
   if (!paras.length) return null;
   return { title: displayTitle, content: paras, _heading: match.heading };
-};
-
-/* ── Extract a timeline from year/era mentions ───────────────── */
-const buildTimeline = (sections) => {
-  const blob = sections.map((s) => `${s.heading}\n${s.text}`).join("\n");
-  const events = [];
-  const seen = new Set();
-
-  const yearRe = /\b(\d{3,4})\s*(AD|CE|BC|BCE)?\b/g;
-  let m;
-  while ((m = yearRe.exec(blob)) !== null && events.length < 8) {
-    const key = m[0];
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const ctx = blob.substring(m.index, m.index + 180).replace(/\s+/g, " ").trim();
-    const sentence = ctx.match(/^[^.]*\.?/)?.[0] || ctx;
-    events.push({ title: m[0], description: sentence.trim().slice(0, 200) });
-  }
-
-  const eras = ["Satya Yuga", "Treta Yuga", "Dvapara Yuga", "Kali Yuga"];
-  for (const era of eras) {
-    const idx = blob.indexOf(era);
-    if (idx !== -1 && !seen.has(era)) {
-      seen.add(era);
-      const ctx = blob.substring(idx, idx + 200).replace(/\s+/g, " ").trim();
-      events.unshift({ title: era, description: ctx.slice(0, 200) });
-    }
-  }
-
-  return events.length >= 2 ? events.slice(0, 8) : null;
 };
 
 /* ── Extract short "interesting facts" (Wikipedia-only) ───────── */
@@ -296,9 +268,9 @@ const searchTemples = async (req, res) => {
       if (seen.has(place.place_id)) continue;
       seen.add(place.place_id);
       const isTemple =
-        (place.types || []).some((t) => /temple|hindu|place_of_worship/i.test(t)) ||
+        (place.types || []).some((t) => /temple|hindu/i.test(t)) ||
         /temple|mandir|kovil|devasthanam/i.test(place.name || "");
-      if (isTemple) merged.push(shapePlace(place));
+      if (isTemple && matchesNamedTemple(query, place.name)) merged.push(shapePlace(place));
     }
 
     console.log(`[SEARCH] "${query}" → ${merged.length} temples (name:${asName.length} place:${asPlace.length})`);

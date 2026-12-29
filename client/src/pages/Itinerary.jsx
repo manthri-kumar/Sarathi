@@ -490,6 +490,7 @@ export default function Itinerary() {
               className="seg-input"
               type="text"
               placeholder="Where to?"
+              aria-label="Destination city"
               value={city}
               onChange={(e) => setCity(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -527,6 +528,7 @@ export default function Itinerary() {
               <input
                 type="date"
                 className="date-input"
+                aria-label="Trip start date"
                 value={startDate}
                 min={new Date().toISOString().split("T")[0]}
                 onChange={(e) => {
@@ -538,6 +540,7 @@ export default function Itinerary() {
               <input
                 type="date"
                 className="date-input"
+                aria-label="Trip end date"
                 value={endDate}
                 min={startDate || new Date().toISOString().split("T")[0]}
                 onChange={(e) => setEndDate(e.target.value)}
@@ -551,7 +554,7 @@ export default function Itinerary() {
           <div className="search-divider" />
 
           {/* travellers */}
-          <div className="search-segment traveller-seg" onClick={() => setTravellerOpen((o) => !o)}>
+          <div className="search-segment traveller-seg" role="button" tabIndex={0} aria-label="Travellers" aria-expanded={travellerOpen} onClick={() => setTravellerOpen((o) => !o)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setTravellerOpen((open) => !open); } }}>
             <span className="seg-icon">👤</span>
             <span className="traveller-label">{travellers} Traveller{travellers !== 1 ? "s" : ""}</span>
             <span className="chevron">▾</span>
