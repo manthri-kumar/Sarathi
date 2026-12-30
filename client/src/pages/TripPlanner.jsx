@@ -3,6 +3,7 @@ import "./TripPlanner.css";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
 import { API_URL } from "../config";
+import { applyTripAlternative } from "../services/tripPlannerForm";
 export default function TripPlanner() {
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -42,7 +43,8 @@ export default function TripPlanner() {
 );
 
       if (!res.ok) {
-        throw new Error(`Trip planner request failed with status ${res.status}`);
+        const failure = await res.json().catch(() => null);
+        throw new Error(failure?.message || `Trip planner request failed with status ${res.status}`);
       }
 
       const data = await res.json();
@@ -59,7 +61,7 @@ export default function TripPlanner() {
       setResult({ ...data, research });
     } catch (err) {
       console.error("Trip planner request failed");
-      setError("We could not generate your trip. Please check your details and try again.");
+      setError(err.message || "We could not generate your trip. Please check your details and try again.");
     } finally {
       setLoading(false);
     }
@@ -100,8 +102,9 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label>Destination</label>
+            <label htmlFor="trip-destination">Destination</label>
             <input
+              id="trip-destination"
               className="trip-input"
               placeholder="Kerala"
               value={form.destination}
@@ -115,8 +118,9 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label>Days</label>
+            <label htmlFor="trip-days">Days</label>
             <input
+              id="trip-days"
               className="trip-input"
               type="number"
               value={form.days}
@@ -133,8 +137,9 @@ export default function TripPlanner() {
           <div><label htmlFor="trip-end">End date</label><input id="trip-end" className="trip-input" type="date" min={form.startDate || undefined} value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>
 
           <div>
-            <label>Travellers</label>
+            <label htmlFor="trip-travellers">Travellers</label>
             <input
+              id="trip-travellers"
               className="trip-input"
               type="number"
               value={form.travellers}
@@ -148,8 +153,9 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label>Budget (₹)</label>
+            <label htmlFor="trip-budget">Budget (₹)</label>
             <input
+              id="trip-budget"
               className="trip-input"
               type="number"
               value={form.budget}
@@ -163,8 +169,9 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label>Transport</label>
+            <label htmlFor="trip-transport">Transport</label>
             <select
+              id="trip-transport"
               className="trip-input"
               value={form.transport}
               onChange={(e) =>
@@ -183,8 +190,9 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label>Hotel Type</label>
+            <label htmlFor="trip-hotel-type">Hotel Type</label>
             <select
+              id="trip-hotel-type"
               className="trip-input"
               value={form.hotelType}
               onChange={(e) =>
@@ -246,7 +254,7 @@ export default function TripPlanner() {
           </div>
 
           <div className="budget-row">
-            <span>🚆 Transport</span>
+            <span>Transport ({form.transport})</span>
             <span>
               ₹{result.budget.transport?.toLocaleString()}
             </span>
@@ -279,7 +287,7 @@ export default function TripPlanner() {
           </div>
           {result.budget.remaining < 0 && <p>The current estimate exceeds your budget. These alternatives recalculate the trip:</p>}
           {result.budget.alternatives?.length > 0 && <div>{result.budget.alternatives.map((option) => <button key={option.label} type="button" onClick={() => {
-            const next = { ...form, ...option.changes };
+            const next = applyTripAlternative(form, option.changes);
             setForm(next);
             generateTrip(next);
           }}>{option.label}: about ₹{option.estimatedTotal.toLocaleString()} {option.withinBudget ? "(estimated within budget)" : "(still over budget)"}</button>)}</div>}

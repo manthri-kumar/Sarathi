@@ -38,7 +38,13 @@ function validateInput(input) {
   if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) throw new RangeError(`Trip must span 1 to ${MAX_DAYS} days`);
   const budget = input.budget == null || input.budget === "" ? null : Number(input.budget);
   if (budget != null && (!Number.isFinite(budget) || budget < 0)) throw new RangeError("Budget must be a non-negative amount");
+  const outboundMinutes = Number(input.outboundMinutes || 0);
+  const returnMinutes = Number(input.returnMinutes || 0);
+  if (![outboundMinutes, returnMinutes].every((minutes) => Number.isInteger(minutes) && minutes >= 0 && minutes <= 10080)) {
+    throw new RangeError("Intercity travel allowances must be between 0 and 10080 minutes");
+  }
   return { places, travellers, transportMode, days, budget, startDate: input.startDate || null,
+    outboundMinutes, returnMinutes,
     preferences: input.preferences && typeof input.preferences === "object" ? input.preferences : {},
     accommodation: validCoord(input.accommodation) ? input.accommodation : null };
 }
@@ -81,12 +87,12 @@ function matrixLeg(matrix, fromIndex, toIndex, places, mode) {
   return estimatedLeg(places[fromIndex], places[toIndex], mode);
 }
 
-function fitVisit(arrival, duration, windows) {
+function fitVisit(arrival, duration, windows, dayEnd = DAY_END) {
   for (const [open, close] of windows) {
     let start = Math.max(arrival, open, DAY_START);
     if (start < LUNCH_END && start + duration > LUNCH_START) start = Math.max(start, LUNCH_END);
     const end = start + duration;
-    if (end <= Math.min(close, DAY_END)) return { start, end };
+    if (end <= Math.min(close, dayEnd)) return { start, end };
   }
   return null;
 }
@@ -102,7 +108,8 @@ function scheduleTrip(raw, matrix = null) {
   for (let dayIndex = 0; dayIndex < input.days; dayIndex++) {
     const date = input.startDate ? new Date(Date.parse(`${input.startDate}T00:00:00Z`) + dayIndex * 86400000).toISOString().slice(0, 10) : null;
     const day = { day: dayIndex + 1, date, slots: [], breaks: [{ type: "meal", start: clock(LUNCH_START), end: clock(LUNCH_END), status: "planned" }] };
-    let cursor = DAY_START;
+    let cursor = DAY_START + (dayIndex === 0 ? input.outboundMinutes : 0);
+    const dayEnd = DAY_END - (dayIndex === input.days - 1 ? input.returnMinutes : 0);
     let previousIndex = null;
     let previousPlace = input.accommodation || overnightLocation;
 
@@ -117,7 +124,7 @@ function scheduleTrip(raw, matrix = null) {
         const visit = visitMinutes(place, input.preferences);
         const arrival = cursor < LUNCH_END && cursor + leg.minutes > LUNCH_START
           ? LUNCH_END + leg.minutes : cursor + leg.minutes;
-        const fit = fitVisit(arrival, visit, hours.windows);
+        const fit = fitVisit(arrival, visit, hours.windows, dayEnd);
         if (fit) candidates.push({ index, place, leg, hours, visit, fit });
       }
       if (!candidates.length) break;
@@ -153,8 +160,8 @@ function scheduleTrip(raw, matrix = null) {
     days: input.days, travellers: input.travellers, transportMode: input.transportMode, schedule,
     totalPlaces: input.places.length, scheduledCount, unscheduled,
     feasibility: unscheduled.length ? "incomplete" : (anyHoursUnverified || anyTravelEstimated ? "provisional" : "provider_routed"),
-    feasibilityNote: unscheduled.length ? "Some selected places could not fit. Review the unscheduled list."
-      : anyHoursUnverified || anyTravelEstimated ? "Times include estimates or unverified opening hours; confirm before travelling."
+    feasibilityNote: unscheduled.length ? "Some selected places could not fit. Review the unscheduled list and intercity travel allowances."
+      : anyHoursUnverified || anyTravelEstimated ? "Times include estimates or unverified opening hours; confirm before travelling. Intercity travel is reserved from 09:00 on arrival day and before 18:00 on departure day when a route duration is available."
         : "Travel legs use provider durations and supplied opening periods; reconfirm before travelling.",
     budget: input.budget == null ? null : { requested: input.budget, status: "unverified", note: "No verified price data was supplied for these stops." },
     assumptions: ["A visit lasts 90 minutes unless a valid duration was supplied.", "Lunch is reserved from 12:30 to 13:15.",

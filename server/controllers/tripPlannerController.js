@@ -82,8 +82,10 @@ exports.generateTrip = async (req, res) => {
 
     /* ================= ITINERARY ================= */
 
+    const travelMinutes = Number.isFinite(route?.durationMinutes) ? route.durationMinutes : 0;
     const scheduled = places.length ? scheduleTrip({ places, days: totalDays,
-      startDate, endDate, travellers: totalTravellers, transportMode: ["car", "bike"].includes(transport) ? transport : "car", budget: totalBudget }) : null;
+      startDate, endDate, travellers: totalTravellers, transportMode: ["car", "bike"].includes(transport) ? transport : "car", budget: totalBudget,
+      outboundMinutes: travelMinutes, returnMinutes: req.body.roundTrip !== false ? travelMinutes : 0 }) : null;
 
     res.json({
       success: true,

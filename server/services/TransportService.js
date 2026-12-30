@@ -81,6 +81,7 @@ const getRoute = async (origin, destination) => {
       return {
         km: Math.round(el.distance.value / 1000),
         durationText: el.duration.text,
+        durationMinutes: Math.ceil(el.duration.value / 60),
       };
     }
     console.log(
@@ -120,7 +121,7 @@ const getRoute = async (origin, destination) => {
   const durationText =
     hours < 1 ? `${Math.round(hours * 60)} min (est.)` : `${hours.toFixed(1)} hr (est.)`;
 
-  return { km, durationText, estimated: true };
+  return { km, durationText, durationMinutes: Math.ceil(hours * 60), estimated: true };
 };
 
 const BUS_TYPES = ["Ordinary", "Express", "Super Luxury", "Sleeper", "AC Sleeper"];

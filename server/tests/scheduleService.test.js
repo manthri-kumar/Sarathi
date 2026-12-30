@@ -42,3 +42,12 @@ test("does not teleport to a distant place on the next day", () => {
   assert.equal(result.unscheduled.length, 1);
   assert.equal(result.feasibility, "incomplete");
 });
+
+test("reserves arrival and return travel before scheduling destination visits", () => {
+  const places = Array.from({ length: 8 }, (_, i) => place(`Visit ${i}`, 17.6 + i * 0.005));
+  const result = scheduleTrip({ places, days: 2, outboundMinutes: 90, returnMinutes: 90 });
+  assert.ok(result.schedule[0].slots.length > 0);
+  assert.ok(result.schedule[1].slots.length > 0);
+  assert.ok(result.schedule[0].slots.every((slot) => slot.start >= "10:30"));
+  assert.ok(result.schedule[1].slots.every((slot) => slot.end <= "16:30"));
+});
