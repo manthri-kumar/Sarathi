@@ -273,7 +273,7 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
       await saveSession(s);
       return res.json(payload);
     }
-    if (/\b(make (it|this|the trip) cheaper|cheaper (trip|plan)|reduce (the )?cost)\b/i.test(raw) && s.trip?.destination) {
+    if (TripInput.wantsCheaperTrip(raw) && s.trip?.destination) {
       if (!s.trip.days || !s.trip.travellers || !s.trip.transport || !s.trip.hotelType) return res.json({ reply: "Complete the duration, traveller count, transport and accommodation first so I can compare costs." });
       const current = C.Planner.buildSummary(s.trip).summary;
       const option = current.alternatives?.find((item) => item.withinBudget) || current.alternatives?.at(-1);
@@ -283,7 +283,13 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
       s.trip.itinerary = null;
       s.step = "summary";
       await saveSession(s);
-      return res.json({ ...C.Planner.buildSummary(s.trip), reply: `Applied ${option.label}. Recheck fares and confirm the revised plan.` });
+      const revised = C.Planner.buildSummary(s.trip);
+      const shortfall = revised.summary.remaining < 0 ? ` It is still over budget by ₹${Math.abs(revised.summary.remaining).toLocaleString("en-IN")}.` : " It is within the illustrative budget.";
+      return res.json({ ...revised, reply: `Applied ${option.label}. Revised illustrative total: ₹${revised.summary.costs.total.toLocaleString("en-IN")}.${shortfall} Verify actual fares and rooms before booking.` });
+    }
+    if (/^(hotels?|accommodation suggestions?)$/i.test(raw.trim()) && s.trip?.destination && s.trip?.days && s.trip?.transport) {
+      const summary = C.Planner.buildSummary(s.trip).summary;
+      return res.json({ reply: `${TripInput.hotelGuidance(s.trip, summary)}${s.step === "hotel" ? repromptFor(s.step, s.trip) : ""}`, plannerStep: s.step === "hotel" ? "hotel" : undefined });
     }
     const modeChange = raw.match(/\b(?:change|switch|take|use)\b.*\b(?:transport|transportation|travel|mode|to)\b.*\b(train|bus|car|flight)\b/i);
     if (modeChange && s.trip?.destination) {

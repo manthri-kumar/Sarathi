@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseDays, isBroadOrigin, wantsDestinationHelp, suggestedDestination, destinationGuidance, budgetGuidance } = require("../services/TripInputService");
+const { parseDays, isBroadOrigin, wantsDestinationHelp, wantsCheaperTrip, suggestedDestination, destinationGuidance, budgetGuidance, hotelGuidance } = require("../services/TripInputService");
 
 test("trip duration parses weeks as seven days and rejects ambiguous or oversized input", () => {
   assert.equal(parseDays("1 week"), 7);
@@ -37,4 +37,13 @@ test("budget follow-up gives an arithmetic ceiling rather than fabricated prices
   assert.match(answer, /₹428 per person per day/);
   assert.match(answer, /spending ceiling, not a quoted price/);
   assert.match(answer, /destination and travel mode/);
+});
+
+test("cheaper and hotel follow-ups use the active calculated plan", () => {
+  assert.equal(wantsCheaperTrip("Make this trip cheaper"), true);
+  assert.equal(wantsCheaperTrip("reduce the cost"), true);
+  const answer = hotelGuidance({ destination: "Alappuzha", days: 7, hotelType: "budget" }, { costs: { hotel: 7200 } });
+  assert.match(answer, /₹7,200 total/);
+  assert.match(answer, /6 nights/);
+  assert.match(answer, /not a live room quote/);
 });

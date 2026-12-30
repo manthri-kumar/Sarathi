@@ -584,9 +584,9 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                     <div className="summary-row"><span>Per day</span><span>₹{msg.summary?.costs?.perDay?.toLocaleString()}</span></div>
                     {msg.summary?.remaining != null && (
                       <div className="summary-row">
-                        <span>💰 Remaining</span>
+                        <span>{msg.summary.remaining < 0 ? "Over budget by" : "Estimated remaining"}</span>
                         <span style={{ color: msg.summary.remaining < 0 ? "#f87171" : "#22c55e" }}>
-                          ₹{msg.summary.remaining.toLocaleString()}
+                          ₹{Math.abs(msg.summary.remaining).toLocaleString()}
                         </span>
                       </div>
                     )}

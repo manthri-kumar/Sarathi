@@ -13,6 +13,7 @@ const parseDays = (input) => {
 const isBroadOrigin = (input) => /^(kerala|tamil nadu|karnataka|goa|maharashtra|rajasthan|india)$/i.test(String(input || "").trim());
 
 const wantsDestinationHelp = (input) => /\b(no idea|don'?t know|dont know|don'?t have (?:an? )?idea|plan for me|you plan|suggest|recommend|choose for me|surprise me|all (?:the )?places|all of (?:the )?places|anywhere)\b/i.test(String(input || "")) || /^(nature|temples?|beaches?|mix|a mix)$/i.test(String(input || "").trim());
+const wantsCheaperTrip = (input) => /\b(make (it|this|this trip|the trip) cheaper|cheaper (trip|plan)|reduce (the )?cost)\b/i.test(String(input || ""));
 const suggestedDestination = (trip) => /^kochi$|^ernakulam$/i.test(trip.source || "") ? "Alappuzha" : null;
 
 const destinationGuidance = (trip) => {
@@ -40,4 +41,11 @@ const budgetGuidance = (trip) => {
   return `Your **₹${total.toLocaleString("en-IN")} total** for **${people} traveller${people === 1 ? "" : "s"}** over **${days} days** allows at most **₹${perPersonDay.toLocaleString("en-IN")} per person per day** for transport, lodging, food, activities, and local travel combined. This is a spending ceiling, not a quoted price. I need a destination and travel mode before I can give an itemized estimate. For a tight budget, fewer overnight stays or local day trips may be more realistic.\n\n${destinationGuidance(trip)}`;
 };
 
-module.exports = { parseDays, isBroadOrigin, wantsDestinationHelp, suggestedDestination, destinationGuidance, budgetGuidance };
+const hotelGuidance = (trip, summary) => {
+  const nights = Math.max(0, Number(trip.days || 0) - 1);
+  const total = summary?.costs?.hotel;
+  if (!Number.isFinite(total)) return "I cannot calculate a stay allowance yet. Choose a destination, trip length, and accommodation type first.";
+  return `For your **${trip.destination}** plan, the **${trip.hotelType || "budget example"}** accommodation allowance is **₹${total.toLocaleString("en-IN")} total** for **${nights} night${nights === 1 ? "" : "s"}**. This is an illustrative planning allowance, not a live room quote or confirmed availability. Search nearby hotels to compare provider listings, then verify each room rate and taxes before booking.\n\n${nights ? "Would you like to change the stay type or shorten the trip?" : "No overnight stay is budgeted for this day trip."}`;
+};
+
+module.exports = { parseDays, isBroadOrigin, wantsDestinationHelp, wantsCheaperTrip, suggestedDestination, destinationGuidance, budgetGuidance, hotelGuidance };
