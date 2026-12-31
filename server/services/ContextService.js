@@ -23,6 +23,7 @@
 
 const askGroq = require("./groqService");
 const C = require("./ConversationService");
+const { propagateChatError, tripContext } = require("./ChatReply");
 
 // ── Constants ───────────────────────────────────────────────────
 
@@ -47,8 +48,14 @@ const ENTITY_FOLLOWUP_RE =
 
 const appendHistory = (session, userMessage, assistantReply) => {
   if (!session.history) session.history = [];
+  if (!Array.isArray(session.transcript) || (session.transcript.length === 0 && session.history.length > 0)) {
+    session.transcript = [...session.history];
+  }
   session.history.push({ role: "user", content: userMessage, at: new Date() });
   session.history.push({ role: "assistant", content: assistantReply, at: new Date() });
+  session.transcript.push({ role: "user", content: userMessage, at: new Date() });
+  session.transcript.push({ role: "assistant", content: assistantReply, at: new Date() });
+  if (session.transcript.length > 200) session.transcript = session.transcript.slice(-200);
   const maxEntries = MAX_HISTORY_TURNS * 2;
   if (session.history.length > maxEntries) {
     session.history = session.history.slice(session.history.length - maxEntries);
@@ -220,6 +227,7 @@ const answerAboutActivePlace = async (session, raw) => {
   const prompt = `You are Sarathi, a knowledgeable Indian travel assistant. The user is currently asking a follow-up question about ONE specific place. Answer ONLY about that place — do not switch to a different place or city, do not ask trip-planning questions (never ask how many travellers), and do not use bullet-heavy multi-section formatting. Reply in 2-5 warm, direct sentences.
 
 Never supply prices, even as examples or estimates. The travel pricing service handles money.
+${tripContext(session)}
 
 Known facts:
 ${factLines}
@@ -229,9 +237,10 @@ ${historyContext}User's follow-up: "${raw}"
 Answer:`;
 
   try {
-    const text = await askGroq(prompt, { maxTokens: 350, temperature: 0.4 });
-    return C.sanitizeGuideReply(text.trim()) || `I don't have more specific details on that for ${session.activePlace} right now.`;
-  } catch {
+    const text = await askGroq(prompt, { maxTokens: 350, temperature: 0.4, chatReply: true, language: session.language });
+    return text || `I don't have more specific details on that for ${session.activePlace} right now.`;
+  } catch (error) {
+    propagateChatError(error);
     return `I don't have more specific details on that for ${session.activePlace} right now.`;
   }
 };
@@ -270,10 +279,8 @@ const askAIWithContext = async (session, resolvedMessage, contextCity) => {
   const historyContext = buildHistoryContext(session);
   const locationHint = contextCity ? `The user is currently located near ${contextCity}.` : "";
   const topicHint = session.activeTopic ? `The conversation has been about: ${session.activeTopic}.` : "";
-  const trip = session.trip || {};
-  const tripHint = session.step && trip.source
-    ? `Active trip plan (authoritative, keep these constraints): starting from ${trip.source}${trip.sourceRegion ? ` in ${trip.sourceRegion}` : ""}; ${trip.travellers || "unknown"} travellers; ${trip.days || "unknown"} days; total group budget ${trip.budget == null ? "unspecified" : `INR ${trip.budget}`}; destination ${trip.destination || "not chosen"}. Current planner step: ${session.step}. Do not ask for known details again. Do not suggest a route outside this time or budget. If the origin is only a state, ask for the city before estimating routes.`
-    : "";
+  const tripHint = `${tripContext(session)}
+Current planner step: ${session.step || "none"}. If the origin is only a state, ask for the city before discussing routes.`;
 
   const prompt = `You are Sarathi, a warm, knowledgeable Indian travel and general knowledge assistant. You help with travel planning, temple information, local food, cultural information, history, and general questions.
 
@@ -285,12 +292,13 @@ ${tripHint}
 
 ${historyContext}User: ${resolvedMessage}
 
-Provide a helpful, accurate, and concise response in 2-5 sentences. For factual questions about people, places, or events, be accurate. For travel questions, be specific and practical. Do not present unverified current fares, availability, opening hours, or travel times as facts. Say when current provider verification is needed. Never ask again for trip details already supplied in the active trip plan.`;
+Respond in the language of the latest user message (English, Telugu, Hindi or mixed language). Preserve names and all prior travel constraints when switching languages. If the user explicitly requests a language, follow it. Provide a helpful, accurate, and concise response in 2-5 sentences. For factual questions about people, places, or events, be accurate. For travel questions, be specific and practical. Do not present unverified current fares, availability, opening hours, or travel times as facts. Say when current provider verification is needed. Never ask again for trip details already supplied in the active trip plan.`;
 
   try {
-    const text = await askGroq(prompt, { maxTokens: 600, temperature: 0.4 });
-    return C.sanitizeGuideReply(text.trim()) || "I'd be happy to help — could you give me a bit more detail?";
-  } catch {
+    const text = await askGroq(prompt, { maxTokens: 600, temperature: 0.4, chatReply: true, language: session.language });
+    return text || "I'd be happy to help — could you give me a bit more detail?";
+  } catch (error) {
+    propagateChatError(error);
     return "I'd be happy to help — could you give me a bit more detail?";
   }
 };
@@ -302,7 +310,6 @@ const updateSessionContext = async (session, userMessage, assistantReply, {
   city = null,
   extractTopic: shouldExtractTopic = false,
 } = {}) => {
-  appendHistory(session, userMessage, assistantReply);
   if (intent) session.lastIntent = intent;
   if (city) {
     // Legacy field — keep in sync so old readers don't break.
@@ -317,14 +324,16 @@ const updateSessionContext = async (session, userMessage, assistantReply, {
 
 const clearHistory = (session) => {
   session.history = [];
+  session.transcript = [];
   session.activeTopic = null;
   session.lastIntent = null;
   session.activePlace = null;
   session.activePlaceType = null;
   session.activePlaceId = null;
   session.activeTravelTopic = null;
-  // currentLocationCity / conversationCity intentionally kept —
-  // still relevant even after clearing the topic.
+  session.conversationCity = null;
+  session.activeCity = null;
+  // Physical location may remain useful; the previous conversation city must not.
 };
 
 module.exports = {

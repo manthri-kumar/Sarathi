@@ -5,6 +5,7 @@ const router   = express.Router();
 const requireAuth = require("../middleware/authMiddleware");
 const { researchTemple } = require("../controllers/researchController");
 const { providerRateLimit } = require("../middleware/providerRateLimit");
+const { chatRequestContext } = require("../services/ChatRequestContext");
 
 const {
   getNearbyTemples,
@@ -24,13 +25,6 @@ router.get("/videos", providerRateLimit("temple-videos", 20), getTempleVideos);
 router.get("/nearby-services", providerRateLimit("temple-services", 30), getNearbyServicePlaces);
 router.post("/research", requireAuth, providerRateLimit("temple-research", 10), researchTemple);
 
-// Temple chat — log middleware then controller
-router.post("/chat", (req, res, next) => {
-  console.log("[ROUTE] POST /api/temples/chat hit ✓", {
-    templeName: req.body?.templeName,
-    messageLen: req.body?.message?.length,
-  });
-  next();
-}, requireAuth, providerRateLimit("temple-chat", 20), templeChat);
+router.post("/chat", requireAuth, providerRateLimit("temple-chat", 20), chatRequestContext, templeChat);
 
 module.exports = router;

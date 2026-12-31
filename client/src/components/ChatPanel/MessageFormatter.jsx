@@ -73,10 +73,19 @@ const highlightValues = (str, keyPrefix) => {
 };
 
 const renderInline = (text, keyPrefix) => {
-  const boldSplit = String(text).split(/(\*\*[^*]+\*\*)/g);
+  const boldSplit = String(text).split(/(\[[^\]]+\]\(https:\/\/[^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`)/g);
   const nodes = [];
   boldSplit.forEach((chunk, ci) => {
     if (!chunk) return;
+    const linkMatch = chunk.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
+    if (linkMatch) {
+      nodes.push(<a key={`${keyPrefix}-a${ci}`} href={linkMatch[2]} target="_blank" rel="noopener noreferrer">{linkMatch[1]}</a>);
+      return;
+    }
+    if (/^`[^`]+`$/.test(chunk)) {
+      nodes.push(<code key={`${keyPrefix}-code${ci}`}>{chunk.slice(1, -1)}</code>);
+      return;
+    }
     const boldMatch = chunk.match(/^\*\*([^*]+)\*\*$/);
     if (boldMatch) {
       nodes.push(<strong key={`${keyPrefix}-b${ci}`} className="message-highlight">{boldMatch[1]}</strong>);
@@ -162,10 +171,14 @@ const GuideFormatter = ({ title, sections = [], recommendation }) => (
 ════════════════════════════════════════════════════════ */
 
 const BULLET_RE = /^\s*[-*•]\s+(.*)$/;
+const NUMBERED_RE = /^\s*\d+[.)]\s+(.*)$/;
+const MARKDOWN_HEADING_RE = /^\s*#{1,4}\s+(.+)$/;
 const LABEL_RE = /^([A-Z][A-Za-z /&]{1,28}):\s+(.*)$/;
 const EMOJI_LEAD_RE = /^([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u2728\u2b50]\uFE0F?)\s+(.+)$/u;
 const HEADING_COLON_RE = /^([A-Z][A-Za-z0-9 &'/-]{2,40}):$/;
 const DIVIDER_RE = /^[-_]{3,}$/;
+const TABLE_DIVIDER_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+const splitCells = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
 
 const TextFormatter = ({ text = "" }) => {
   if (!text) return null;
@@ -173,17 +186,20 @@ const TextFormatter = ({ text = "" }) => {
   const lines = text.split("\n");
   const blocks = [];
   let bulletBuffer = [];
+  let listKind = "ul";
   let labelBuffer = [];
   let usedSummary = false;
+  const consumedTableLines = new Set();
 
   const flushBullets = (key) => {
     if (!bulletBuffer.length) return;
+    const List = listKind;
     blocks.push(
-      <ul className="message-bullets" key={`ul-${key}`}>
+      <List className="message-bullets" key={`list-${key}`}>
         {bulletBuffer.map((b, bi) => (
           <li className="message-bullet" key={`li-${key}-${bi}`}>{renderInline(b, `li-${key}-${bi}`)}</li>
         ))}
-      </ul>
+      </List>
     );
     bulletBuffer = [];
   };
@@ -212,8 +228,35 @@ const TextFormatter = ({ text = "" }) => {
   };
 
   lines.forEach((line, li) => {
+    if (consumedTableLines.has(li)) return;
+    if (line.includes("|") && TABLE_DIVIDER_RE.test(lines[li + 1] || "")) {
+      flushBullets(li); flushLabels(li);
+      const headers = splitCells(line);
+      const rows = [];
+      consumedTableLines.add(li + 1);
+      for (let ri = li + 2; ri < lines.length && lines[ri].includes("|"); ri += 1) {
+        const cells = splitCells(lines[ri]);
+        if (cells.length !== headers.length) break;
+        rows.push(cells);
+        consumedTableLines.add(ri);
+      }
+      blocks.push(<div className="message-table-scroll" key={`table-${li}`}><table className="message-table">
+        <thead><tr>{headers.map((cell, ci) => <th key={ci}>{renderInline(cell, `th-${li}-${ci}`)}</th>)}</tr></thead>
+        <tbody>{rows.map((cells, ri) => <tr key={ri}>{cells.map((cell, ci) =>
+          <td key={ci}>{renderInline(cell, `td-${li}-${ri}-${ci}`)}</td>)}</tr>)}</tbody>
+      </table></div>);
+      return;
+    }
     const bullet = line.match(BULLET_RE);
-    if (bullet) { flushLabels(li); bulletBuffer.push(bullet[1]); return; }
+    const numbered = line.match(NUMBERED_RE);
+    if (bullet || numbered) {
+      flushLabels(li);
+      const nextKind = numbered ? "ol" : "ul";
+      if (bulletBuffer.length && listKind !== nextKind) flushBullets(li);
+      listKind = nextKind;
+      bulletBuffer.push((bullet || numbered)[1]);
+      return;
+    }
 
     const trimmed = line.trim();
 
@@ -222,6 +265,19 @@ const TextFormatter = ({ text = "" }) => {
     if (DIVIDER_RE.test(trimmed)) {
       flushBullets(li); flushLabels(li);
       blocks.push(<hr className="message-divider" key={`hr-${li}`} />);
+      return;
+    }
+
+    const markdownHeading = trimmed.match(MARKDOWN_HEADING_RE);
+    if (markdownHeading) {
+      flushBullets(li); flushLabels(li);
+      blocks.push(<h4 className="message-heading" key={`mdh-${li}`}>{renderInline(markdownHeading[1], `mdh-${li}`)}</h4>);
+      return;
+    }
+
+    if (trimmed.startsWith("> ")) {
+      flushBullets(li); flushLabels(li);
+      blocks.push(<blockquote className="message-quote" key={`quote-${li}`}>{renderInline(trimmed.slice(2), `quote-${li}`)}</blockquote>);
       return;
     }
 

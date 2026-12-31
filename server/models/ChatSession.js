@@ -28,6 +28,11 @@ const HistoryEntrySchema = new Schema(
     role:    { type: String, enum: ["user", "assistant"], required: true },
     content: { type: String, required: true },
     at:      { type: Date, default: Date.now },
+    turnId: String,
+    requestId: String,
+    before: Schema.Types.Mixed,
+    payload: Schema.Types.Mixed,
+    feedback: { type: String, enum: ["up", "down"] },
   },
   { _id: false }
 );
@@ -54,6 +59,11 @@ const ChatSessionSchema = new Schema({
 
   /* ── Conversation history ── */
   history: { type: [HistoryEntrySchema], default: [] },
+  transcript: { type: [HistoryEntrySchema], default: [] },
+  revision: { type: Number, default: 0 },
+  language: { type: String, enum: ["en", "hi", "te"], default: "en" },
+  archiveId: Schema.Types.ObjectId,
+  archiveTitle: String,
 
   /* ── Legacy single-city field — kept for backward compatibility.
         New code should not write to this; use the two fields below. ── */
@@ -98,6 +108,6 @@ const ChatSessionSchema = new Schema({
   lastIntent:  { type: String, default: null },
 
   updatedAt: { type: Date, default: Date.now },
-});
+}, { optimisticConcurrency: true });
 
 module.exports = mongoose.model("ChatSession", ChatSessionSchema);

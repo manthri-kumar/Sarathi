@@ -3,6 +3,15 @@
 const express     = require("express");
 const router      = express.Router();
 const ChatSession = require("../models/ChatSession");
+const ChatConversation = require("../models/ChatConversation");
+const { archiveSession, restoreSession } = require("../services/ChatArchiveService");
+const mongoose = require("mongoose");
+const Turns = require("../services/ChatTurns");
+const Language = require("../services/ChatLanguageService");
+const chatTransport = require("../services/ChatTransport");
+const { sanitizeGuideReply } = require("../services/ChatReply");
+const { createHash } = require("node:crypto");
+const { chatRequestContext, requestSignal, setChatLanguage } = require("../services/ChatRequestContext");
 const Trip = require("../models/Trip");
 const C           = require("../services/ConversationService");
 const Ctx         = require("../services/ContextService");
@@ -10,6 +19,17 @@ const TripInput   = require("../services/TripInputService");
 const requireAuth = require("../middleware/authMiddleware");
 const { providerRateLimit } = require("../middleware/providerRateLimit");
 const { research } = require("../services/researchService");
+const { makeSuggestions } = require("../services/ChatSuggestionService");
+
+const historyText = (payload) => {
+  if (typeof payload?.reply === "string") return payload.reply.slice(0, 3000);
+  if (payload?.type === "places" && Array.isArray(payload.data)) {
+    return `Found places: ${payload.data.slice(0, 6).map((item) => item?.name).filter(Boolean).join(", ")}`;
+  }
+  if (payload?.type === "itinerary") return "Generated an itinerary for the active trip.";
+  if (payload?.type === "tripSummary") return `Reviewed the trip to ${payload.summary?.to || "the destination"}. Price coverage: ${payload.summary?.pricing?.budgetStatus || "unavailable"}.`;
+  return "";
+};
 
 const NEARBY_KEYWORD = {
   nearby_temple:   "hindu temple",
@@ -29,29 +49,37 @@ const loadSession = async (userId) => {
 };
 
 const saveSession = async (s) => {
+  requestSignal()?.throwIfAborted();
+  s.revision = (s.revision || 0) + 1;
   s.updatedAt = new Date();
   s.markModified("trip");
   s.markModified("history");
+  s.markModified("transcript");
   await s.save();
 };
 
-const advance = async (s, res, prefix = "") => {
-  s.step = C.nextStep(s.trip);
-  if (s.step === "transport" && !s.trip.transport) {
-    await saveSession(s);
-    return res.json({ reply: prefix + C.QUESTION.transport });
-  }
-  if (s.step === "summary") {
-    await saveSession(s);
-    return res.json(await C.Planner.buildSummaryWithPricing(s.trip));
-  }
-  await saveSession(s);
-  return res.json({ reply: prefix + C.QUESTION[s.step], plannerStep: s.step });
+// The same request may arrive again after a disconnect between the trip
+// and session writes. A per-account request ID makes the insert idempotent.
+const saveTripOnce = async (userId, requestId, data) => {
+  if (!requestId) return Trip.create(data);
+  const _id = createHash("sha256").update(userId + ":" + requestId).digest("hex").slice(0, 24);
+  return Trip.findOneAndUpdate({ _id, userId }, { $setOnInsert: data }, { upsert: true, new: true });
 };
 
-const finalizeTransport = async (s, res, details) => {
+const advance = async (s, prefix = "") => {
+  s.step = C.nextStep(s.trip);
+  if (s.step === "transport" && s.trip.transport) {
+    s.step = { train: "train_class", bus: "bus_type", car: "car_fuel", flight: "flight_class" }[s.trip.transport] || "transport";
+    await C.ensureRoute(s.trip);
+    return { reply: prefix + repromptFor(s.step, s.trip).trim(), plannerStep: s.step };
+  }
+  if (s.step === "summary") return C.Planner.buildSummaryWithPricing(s.trip);
+  return { reply: prefix + C.QUESTION[s.step], plannerStep: s.step };
+};
+
+const finalizeTransport = (s, details) => {
   s.trip.transportDetails = details;
-  return advance(s, res);
+  return advance(s);
 };
 
 /* ── FIX: repromptFor now takes the trip object too, so a session
@@ -90,7 +118,9 @@ const tryResearchAnswer = async (question, topic, city) => {
     claimType: current ? "operational" : "historical",
     requiredFreshness: current ? "current" : "historical",
   });
-  return result.answer && result.status !== "unavailable" ? result : null;
+  if (!result.answer || result.status === "unavailable") return null;
+  const answer = sanitizeGuideReply(result.answer.replace(/\[SOURCE [^\]]+\]/g, ""));
+  return answer ? { ...result, answer } : null;
 };
 
 const buildRangeLabel = (radiusUsed, expanded) => {
@@ -168,17 +198,14 @@ router.get("/session/:userId", requireAuth, async (req, res) => {
 
     const s = await ChatSession.findOne({ userId });
     if (!s) {
-      return res.json({ step: null, trip: {}, history: [], hasActiveTrip: false });
+      return res.json({ revision: 0, step: null, trip: {}, history: [], hasActiveTrip: false });
     }
 
     return res.json({
       step: s.step || null,
-      trip: s.trip || {},
-      history: (s.history || []).map((h) => ({
-        role: h.role,
-        content: h.content,
-        at: h.at,
-      })),
+      revision: s.revision || 0,
+      trip: Turns.stateOf(s).trip,
+      history: Turns.publicHistory(Turns.entries(s)),
       hasActiveTrip: C.isTripActive(s),
     });
   } catch (err) {
@@ -187,28 +214,8 @@ router.get("/session/:userId", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) => {
-  try {
-    const { message, lat, lng, city } = req.body;
-    const userId = req.user?.id;
-    if (!userId) return res.status(401).json({ error: "Authentication required." });
-    const raw   = typeof message === "string" ? message.trim().slice(0, 2000) : "";
-    if (message != null && typeof message !== "string") {
-      return res.status(400).json({ error: "Message must be text." });
-    }
-    if (lat != null && (!Number.isFinite(Number(lat)) || Number(lat) < -90 || Number(lat) > 90)) {
-      return res.status(400).json({ error: "Invalid latitude." });
-    }
-    if (lng != null && (!Number.isFinite(Number(lng)) || Number(lng) < -180 || Number(lng) > 180)) {
-      return res.status(400).json({ error: "Invalid longitude." });
-    }
-    const lower = raw?.toLowerCase() ?? "";
-    const s     = await loadSession(userId);
-
-    if (!raw) {
-      return res.status(400).json({ reply: "Please enter a message." });
-    }
-
+async function answer(s, raw, { userId, lat, lng, city, requestId }) {
+    const lower = raw.toLowerCase();
     const now = new Date(
       new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
     );
@@ -221,93 +228,87 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
     });
 
     if (/^(day|today day|what day is today|which day is today)$/i.test(lower))
-      return res.json({ reply: `📅 Today is **${currentDay}**.` });
+      return { reply: `📅 Today is **${currentDay}**.` };
     if (/today.?s date|current date|date today|what is today's date/i.test(lower))
-      return res.json({ reply: `📅 Today's date is **${currentDate}**.` });
+      return { reply: `📅 Today's date is **${currentDate}**.` };
     if (/current time|what time is it|time now|current time now/i.test(lower))
-      return res.json({ reply: `⏰ Current time is **${currentTime}**.` });
+      return { reply: `⏰ Current time is **${currentTime}**.` };
     if (/^(today|what is today|date and day)$/i.test(lower))
-      return res.json({ reply: `📅 Today is **${currentDay}, ${currentDate}**.` });
+      return { reply: `📅 Today is **${currentDay}, ${currentDate}**.` };
 
     // Explicit updates take precedence over the budget inquiry and generic AI fallbacks.
     const newBudget = raw.replace(/,/g, "").match(/^(?:change|update|set|increase|reduce) (?:my |the )?budget (?:to )?(?:₹|inr|rs\.?)?\s*(\d+)\s*(k)?$/i);
     if (newBudget && s.trip?.destination) {
       const amount = Number(newBudget[1]) * (newBudget[2] ? 1000 : 1);
-      if (!Number.isSafeInteger(amount) || amount < 1) return res.json({ reply: "Enter a positive whole amount in rupees." });
+      if (!Number.isSafeInteger(amount) || amount < 1) return { reply: "Enter a positive whole amount in rupees." };
       s.trip.budget = amount;
       s.trip.itinerary = null;
-      return advance(s, res);
+      return advance(s);
     }
     if (/^(?:one[- ]way|round[- ]trip|return trip)$/i.test(raw) && s.trip?.destination) {
       s.trip.roundTrip = !/^one/i.test(raw);
       s.trip.itinerary = null;
-      return advance(s, res);
+      return advance(s);
     }
     if (lower === "update budget" && s.trip?.destination) {
       s.trip.budget = undefined;
       s.trip.itinerary = null;
       s.step = "budget";
-      await saveSession(s);
-      return res.json({
+      return {
         reply: "💰 Sure — what's your new budget?\n\nExamples:\n₹15000\n₹20000\n₹30000",
-      });
+      };
     }
     if (lower === "change plan" && s.trip?.destination) {
       s.trip.destination = "";
       s.step = "destination";
-      await saveSession(s);
-      return res.json({ reply: "📍 No problem — where would you like to go instead?" });
+      return { reply: "📍 No problem — where would you like to go instead?" };
     }
     if (/\b(?:find|show|recommend|search)\b.*\b(?:hotels?|stays?|accommodations?|parking|car parks?)\b.*\b(?:near|at|in)\s+(?:the |my |our )?destination\b/i.test(raw) && s.trip?.destination) {
       const kind = /\b(?:parking|car parks?)\b/i.test(raw) ? "nearby_parking" : "nearby_hotel";
       const found = await runNearbySearch(kind, `nearby ${kind === "nearby_hotel" ? "hotels" : "parking"}`, null, null,
         s.trip.destination, s.trip.destination);
-      await saveSession(s);
-      return res.json({ type: "places", data: found.data, placeType: kind === "nearby_hotel" ? "hotel" : "parking",
-        rangeLabel: found.rangeLabel, reprompt: `Results near ${s.trip.destination}. Check current availability and details with the provider.` });
+      Ctx.updateNearbySearchContext(s, { intent: kind, results: found.data, placeType: found.placeType, radius: found.radiusUsed });
+      return { type: "places", data: found.data, placeType: kind === "nearby_hotel" ? "hotel" : "parking",
+        rangeLabel: found.rangeLabel, reprompt: `Results near ${s.trip.destination}. Check current availability and details with the provider.` };
     }
     if (/\b(?:show|list|find|open)\b.*\b(?:saved|previous|my)\b.*\b(?:trips?|itineraries|plans?)\b|\bmy saved trips\b/i.test(raw)) {
       const trips = await Trip.find({ userId }).sort({ updatedAt: -1 }).limit(20).select("name destination travellers updatedAt").lean();
-      await saveSession(s);
-      return res.json({ type: "savedTrips", trips: trips.map((trip) => ({ id: String(trip._id), name: trip.name || trip.destination,
+      return { type: "savedTrips", trips: trips.map((trip) => ({ id: String(trip._id), name: trip.name || trip.destination,
         destination: trip.destination, travellers: trip.travellers, updatedAt: trip.updatedAt })),
-      reply: trips.length ? `You have ${trips.length} recent saved trip${trips.length === 1 ? "" : "s"}.` : "You have no saved trips yet." });
+      reply: trips.length ? `You have ${trips.length} recent saved trip${trips.length === 1 ? "" : "s"}.` : "You have no saved trips yet." };
     }
     if (lower === "confirm trip" && s.step === "summary") {
       const payload = await C.Planner.buildItinerary(s.trip);
       s.step = "completed";
       // Provider links and prices expire. Keep only the plan in saved history.
       s.trip.itinerary = { ...payload, pricing: undefined };
-      await saveSession(s);
-      return res.json(payload);
+      return payload;
     }
     const priceRequest = /\b(?:show|check|compare|current|live|refresh|ticket|train|bus|flight|room|hotel)\b.*\b(?:prices?|fares?|rates?|availability)\b|^(?:prices?|fares?|refresh quotes?)\??$/i.test(raw);
     const budgetRequest = /^(?:(?:what(?:'s| is)?|show|tell me)\s+)?(?:the |my |our )?(?:total |updated |current )?(?:budget(?: now| total| breakdown)?|(?:trip )?cost)\??$/i.test(raw);
     const cheaper = TripInput.wantsCheaperTrip(raw);
     if (s.trip?.destination && (priceRequest || cheaper || (budgetRequest && !["budget", "hotel"].includes(s.step)))) {
       if (!s.trip.days || !s.trip.travellers || !s.trip.transport || s.trip.transportDetails?.type !== s.trip.transport || !s.trip.hotelType) {
-        return res.json({ reply: "Please complete your trip details to check for offers." + repromptFor(s.step, s.trip), plannerStep: s.step });
+        return { reply: "Please complete your trip details to check for offers." + repromptFor(s.step, s.trip), plannerStep: s.step };
       }
       if (!TripInput.tripDates(s.trip.startDate, s.trip.days)) {
         s.step = "dates";
-        await saveSession(s);
-        return res.json({ reply: C.QUESTION.dates, plannerStep: s.step });
+        return { reply: C.QUESTION.dates, plannerStep: s.step };
       }
       const response = await C.Planner.buildSummaryWithPricing(s.trip);
       if (s.step !== "summary") {
         s.step = "summary";
-        await saveSession(s);
       }
       if (cheaper) {
         response.reply = response.summary.pricing.selectedQuotes.length
           ? "I’ve selected the lowest available offers for your choices. Change transport, stay or dates to search again."
           : "I can’t verify a cheaper option for this trip. Change dates, transport or destination to search again.";
       }
-      return res.json(response);
+      return response;
     }
     if (/^(hotels?|accommodation suggestions?)$/i.test(raw) && s.trip?.destination && s.trip?.days && s.trip?.transport) {
       const { summary } = await C.Planner.buildSummaryWithPricing(s.trip);
-      return res.json({ reply: TripInput.hotelGuidance(s.trip, summary.pricing) + (s.step === "hotel" ? repromptFor(s.step, s.trip) : ""), plannerStep: s.step === "hotel" ? "hotel" : undefined });
+      return { quotedText: Boolean(summary.pricing?.selectedQuotes?.some(q => q.category === "accommodation")), reply: TripInput.hotelGuidance(s.trip, summary.pricing) + (s.step === "hotel" ? repromptFor(s.step, s.trip) : ""), plannerStep: s.step === "hotel" ? "hotel" : undefined };
     }
     const modeChange = raw.match(/\b(?:change|switch|take|use)\b.*\b(?:transport|transportation|travel|mode|to)\b.*\b(train|bus|car|flight)\b/i);
     if (modeChange && s.trip?.destination) {
@@ -315,42 +316,40 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
       s.trip.transportDetails = {};
       s.trip.itinerary = null;
       s.step = { train: "train_class", bus: "bus_type", car: "car_fuel", flight: "flight_class" }[s.trip.transport];
-      await saveSession(s);
       const menu = s.step === "train_class" ? C.Train.trainClassMenu(s.trip.distanceKm)
         : s.step === "bus_type" ? C.T.busMenu(s.trip.distanceKm)
           : s.step === "flight_class" ? C.T.flightMenu(s.trip.distanceKm) : C.QUESTION.car_fuel;
-      return res.json({ reply: `Switched to ${s.trip.transport}. Choose the details for your new search.\n\n${menu}` });
+      return { reply: `Switched to ${s.trip.transport}. Choose the details for your new search.\n\n${menu}` };
     }
     if (/\badd (a |one )?temple (visit|stop)?\b/i.test(raw) && s.trip?.destination) {
       const found = await runNearbySearch("nearby_temple", raw, null, null, s.trip.destination, s.trip.destination);
       const candidate = found.data?.find((place) => place.placeId && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng)));
-      if (!candidate) return res.json({ reply: `I could not verify a temple near ${s.trip.destination}. Search a specific temple name or try another city.` });
+      if (!candidate) return { reply: `I could not verify a temple near ${s.trip.destination}. Search a specific temple name or try another city.` };
       const selected = Array.isArray(s.trip.selectedPlaces) ? s.trip.selectedPlaces : [];
-      if (selected.length >= 12) return res.json({ reply: "This plan already has 12 selected stops. Remove one before adding another." });
+      if (selected.length >= 12) return { reply: "This plan already has 12 selected stops. Remove one before adding another." };
       if (!selected.some((place) => place.placeId === candidate.placeId)) selected.push(candidate);
       s.trip.selectedPlaces = selected;
       s.trip.itinerary = null;
-      await saveSession(s);
-      return res.json({ type: "places", data: [candidate], placeType: "temple", reprompt: `Added ${candidate.name} to the ${s.trip.destination} plan. Check its identity and opening hours before visiting.` });
+      return { type: "places", data: [candidate], placeType: "temple", reprompt: `Added ${candidate.name} to the ${s.trip.destination} plan. Check its identity and opening hours before visiting.` };
     }
     if (/\b(save|store)\b.*\b(trip|itinerary|plan)\b/i.test(raw) && s.trip?.destination) {
       if (!s.trip.days || !s.trip.travellers || !s.trip.transport || s.trip.transportDetails?.type !== s.trip.transport || !s.trip.hotelType) {
-        return res.json({ reply: "Complete the trip duration, travellers, transport and accommodation choices before saving." });
+        return { reply: "Complete the trip duration, travellers, transport and accommodation choices before saving." };
       }
       const payload = s.trip.itinerary?.type === "itinerary" && !s.trip.itinerary.costs
         ? s.trip.itinerary
         : await C.Planner.buildItinerary(s.trip);
       if (payload.type !== "itinerary" || !payload.data?.some((day) => day.schedule.length)) {
-        return res.json({ reply: "I could not generate a usable itinerary to save. Review the budget and destination first.", planStatus: payload.type });
+        return { reply: "I could not generate a usable itinerary to save. Review the budget and destination first.", planStatus: payload.type };
       }
-      const saved = await Trip.create({ userId, name: `${s.trip.destination} trip`, destination: s.trip.destination,
+      requestSignal()?.throwIfAborted();
+      const saved = await saveTripOnce(userId, requestId, { userId, name: `${s.trip.destination} trip`, destination: s.trip.destination,
         places: payload.data.flatMap((day) => day.schedule.map((stop) => stop.place)), travellers: s.trip.travellers,
         startDate: s.trip.startDate, endDate: s.trip.endDate, date: s.trip.startDate,
         itinerary: { ...payload, pricing: undefined }, budget: s.trip.budget == null ? null : String(s.trip.budget), source: "chat" });
       s.trip.itinerary = { ...payload, pricing: undefined };
       s.step = "completed";
-      await saveSession(s);
-      return res.json({ reply: `Saved your ${s.trip.destination} trip with ${payload.data.reduce((n, day) => n + day.schedule.length, 0)} scheduled stops.`, tripId: saved.id, itinerary: payload });
+      return { reply: `Saved your ${s.trip.destination} trip with ${payload.data.reduce((n, day) => n + day.schedule.length, 0)} scheduled stops.`, tripId: saved.id, itinerary: payload };
     }
     if (lower.startsWith("edit ") && s.trip?.destination) {
       const field = lower.replace("edit ", "").trim();
@@ -367,8 +366,7 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         s.trip.transportDetails = {};
         s.trip.itinerary = null;
         s.step = "transport";
-        await saveSession(s);
-        return res.json({ reply: C.QUESTION.transport });
+        return { reply: C.QUESTION.transport };
       }
       if (map[field]) {
         const [key, blank] = map[field];
@@ -379,20 +377,16 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
           s.trip.skipDates = false;
         }
         s.step = field === "hotel" ? "hotel" : field;
-        await saveSession(s);
-        return res.json({ reply: C.QUESTION[s.step] });
+        return { reply: C.QUESTION[s.step] };
       }
     }
 
     const inFlow = C.isTripActive(s);
     const intent = C.detectIntent(raw);
 
-    console.log("[CHAT]", { userId, messageLength: raw.length, previousStep: s.step, intent, inFlow });
-
     if (!inFlow && s.step && C.ACTIVE.has(s.step)) {
       s.step = null;
-      await saveSession(s);
-      console.log("[FLOW] stale step cleared → IDLE");
+
     }
 
     if (!inFlow) {
@@ -404,7 +398,7 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         const ack = slots.destination
           ? `Great choice — **${slots.destination}** is a wonderful pick! Let's sort out the details.\n\n`
           : "Let's plan your trip ✈️\n\n";
-        return advance(s, res, ack);
+        return advance(s, ack);
       }
 
       if (intent === "greeting") {
@@ -412,20 +406,18 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         await Ctx.updateSessionContext(s, raw, reply, {
           intent: "greeting", city: city || null, extractTopic: false,
         });
-        await saveSession(s);
-        return res.json({ reply });
+        return { reply };
       }
 
       if (intent === "weather") {
-        console.log(`[CHAT] weather → lat=${lat} lng=${lng} city=${city}`);
+
         const result = await C.fetchWeather(lat, lng, city || s.activeCity);
         await Ctx.updateSessionContext(s, raw, result.reply, {
           intent:       "weather",
           city:         city || null,
           extractTopic: false,
         });
-        await saveSession(s);
-        return res.json({ reply: result.reply });
+        return { reply: result.reply };
       }
 
       if (intent.startsWith("nearby_")) {
@@ -436,30 +428,26 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         Ctx.updateNearbySearchContext(s, {
           intent, results: data, radius: radiusUsed, placeType,
         });
-        await saveSession(s);
-        return res.json({ type: "places", data, placeType, rangeLabel });
+        return { type: "places", data, placeType, rangeLabel };
       }
 
       if (intent.startsWith("guide_")) {
         const topic = intent.replace("guide_", "");
-        const placeCity = C.extractPlaceFromQuery(raw) || city || s.activeCity;
-
-        console.log(`[CHAT] guide → topic=${topic} city="${placeCity}"`);
+        const placeCity = C.extractPlaceFromQuery(raw) || s.trip?.destination || s.conversationCity || city || s.activeCity;
 
         const researched = await tryResearchAnswer(raw, topic, placeCity).catch(() => null);
-        const reply = researched?.answer || await C.askTravelGuide(topic, raw, placeCity);
+        const reply = researched?.answer || await C.askTravelGuide(topic, raw, placeCity, s);
 
         await Ctx.updateSessionContext(s, raw, reply, {
           intent:       intent,
           city:         placeCity || null,
-          extractTopic: true,
+          extractTopic: false,
         });
         if (placeCity && placeCity !== city) s.activeCity = placeCity;
-        await saveSession(s);
-        return res.json({
+        return {
           reply,
           ...(researched ? { research: { status: researched.status, sources: researched.sources, missing: researched.missing } } : {}),
-        });
+        };
       }
 
       const placeOverride = Ctx.detectPlaceMentionOverride(s, raw);
@@ -471,39 +459,28 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
       }
 
       if (Ctx.isEntityFollowUp(s, raw)) {
-        console.log(`[CHAT] Entity follow-up about "${s.activePlace}": "${raw}"`);
+
         const reply = await Ctx.answerAboutActivePlace(s, raw);
         await Ctx.updateSessionContext(s, raw, reply, {
           intent:       "entity_followup",
           city:         city || null,
           extractTopic: false,
         });
-        await saveSession(s);
-        return res.json({ reply });
-      }
-
-      let messageForAI = raw;
-      const isFollowUp = Ctx.isContextualFollowUp(raw);
-
-      if (isFollowUp && s.history && s.history.length > 0) {
-        console.log(`[CHAT] Follow-up: "${raw}" — resolving context`);
-        messageForAI = await Ctx.resolveContext(s, raw);
-        console.log(`[CHAT] Resolved: "${messageForAI}"`);
+        return { reply };
       }
 
       const reply = await Ctx.askAIWithContext(
         s,
-        messageForAI,
+        raw,
         city || s.activeCity
       );
 
       await Ctx.updateSessionContext(s, raw, reply, {
         intent:       "general",
         city:         city || null,
-        extractTopic: true,
+        extractTopic: false,
       });
-      await saveSession(s);
-      return res.json({ reply });
+      return { reply };
     }
 
     if (!C.looksLikeStepAnswer(s.step, raw)) {
@@ -511,12 +488,11 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
 
       if (s.step === "destination" && TripInput.wantsDestinationHelp(raw)) {
         s.trip.suggestedDestination = TripInput.suggestedDestination(s.trip);
-        await saveSession(s);
-        return res.json({ reply: TripInput.destinationGuidance(s.trip), plannerStep: s.step });
+        return { reply: TripInput.destinationGuidance(s.trip), plannerStep: s.step };
       }
 
       if (s.step === "destination" && /^budget breakdown$/i.test(raw.trim())) {
-        return res.json({ reply: TripInput.budgetGuidance(s.trip), plannerStep: s.step });
+        return { reply: TripInput.budgetGuidance(s.trip), plannerStep: s.step };
       }
 
       if (offTopicIntent === "greeting") {
@@ -524,8 +500,7 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         await Ctx.updateSessionContext(s, raw, reply, {
           intent: "greeting", city: city || null, extractTopic: false,
         });
-        await saveSession(s);
-        return res.json({ reply: `${reply}${repromptFor(s.step, s.trip)}` });
+        return { reply: `${reply}${repromptFor(s.step, s.trip)}` };
       }
 
       /* ── FIX (root cause of both screenshots): an explicit new
@@ -538,14 +513,14 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
          planner cleanly instead, using the same slot-extraction path
          a first-time "plan a trip" uses. ── */
       if (offTopicIntent === "trip") {
-        console.log(`[CHAT] Trip intent mid-flow (stuck step="${s.step}") — restarting planner`);
+
         const { trip, slots } = await startNewTrip(raw, lat, lng, city);
         s.trip = trip;
         s.activeCity = trip.destination || city || null;
         const ack = slots.destination
           ? `No problem — let's start fresh with a trip to **${slots.destination}**! 🧳\n\n`
           : "Sure, let's start planning a new trip ✈️\n\n";
-        return advance(s, res, ack);
+        return advance(s, ack);
       }
 
       if (offTopicIntent === "weather") {
@@ -553,8 +528,7 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         await Ctx.updateSessionContext(s, raw, result.reply, {
           intent: "weather", city: city || null, extractTopic: false,
         });
-        await saveSession(s);
-        return res.json({ reply: `${result.reply}${repromptFor(s.step, s.trip)}` });
+        return { reply: `${result.reply}${repromptFor(s.step, s.trip)}` };
       }
 
       if (offTopicIntent.startsWith("nearby_")) {
@@ -565,34 +539,31 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         Ctx.updateNearbySearchContext(s, {
           intent: offTopicIntent, results: data, radius: radiusUsed, placeType,
         });
-        await saveSession(s);
-        return res.json({
+        return {
           type: "places",
           data,
           placeType,
           rangeLabel,
-        });
+        };
       }
 
       if (offTopicIntent.startsWith("guide_")) {
         const topic = offTopicIntent.replace("guide_", "");
-        const placeCity = C.extractPlaceFromQuery(raw) || city || s.activeCity;
+        const placeCity = C.extractPlaceFromQuery(raw) || s.trip?.destination || s.conversationCity || city || s.activeCity;
         const researched = await tryResearchAnswer(raw, topic, placeCity).catch(() => null);
-        const reply = researched?.answer || await C.askTravelGuide(topic, raw, placeCity);
+        const reply = researched?.answer || await C.askTravelGuide(topic, raw, placeCity, s);
         await Ctx.updateSessionContext(s, raw, reply, {
-          intent: offTopicIntent, city: placeCity || null, extractTopic: true,
+          intent: offTopicIntent, city: placeCity || null, extractTopic: false,
         });
-        await saveSession(s);
-        return res.json({
+        return {
           reply: `${reply}${repromptFor(s.step, s.trip)}`,
           ...(researched ? { research: { status: researched.status, sources: researched.sources, missing: researched.missing } } : {}),
-        });
+        };
       }
 
       const answer   = await Ctx.askAIWithContext(s, raw, city || s.activeCity);
       await Ctx.updateSessionContext(s, raw, answer, { extractTopic: false });
-      await saveSession(s);
-      return res.json({ reply: `${answer}${repromptFor(s.step, s.trip)}` });
+      return { reply: `${answer}${repromptFor(s.step, s.trip)}` };
     }
 
     if (s.step === "source") {
@@ -602,39 +573,38 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
           : C.clean(raw);
       if (TripInput.isBroadOrigin(source)) {
         s.trip.sourceRegion = source;
-        await saveSession(s);
-        return res.json({ reply: `${source} is a region. Which **city or town** are you starting from? I need that to check routes and available fares.`, plannerStep: "source" });
+        return { reply: `${source} is a region. Which **city or town** are you starting from? I need that to check routes and available fares.`, plannerStep: "source" };
       }
       s.trip.source = source;
-      return advance(s, res, "Got it 👍\n\n");
+      return advance(s, "Got it 👍\n\n");
     }
 
     if (s.step === "travellers") {
       const n = parseInt(raw);
       if (!n || n < 1 || n > 50 || !/^\d+(?:\s*(?:people|adults?|travellers?|travelers?))?$/i.test(raw))
-        return res.json({ reply: "Please enter 1–50 travellers." });
+        return { reply: "Please enter 1–50 travellers." };
       s.trip.travellers = n;
-      return advance(s, res, "Perfect.\n\n");
+      return advance(s, "Perfect.\n\n");
     }
 
     if (s.step === "days") {
       const d = TripInput.parseDays(raw);
       if (!d)
-        return res.json({ reply: "Please enter 1–14 days, for example '7 days' or '1 week'.", plannerStep: "days" });
+        return { reply: "Please enter 1–14 days, for example '7 days' or '1 week'.", plannerStep: "days" };
       s.trip.days = d;
       if (s.trip.startDate) {
         const dates = TripInput.tripDates(s.trip.startDate, d);
         Object.assign(s.trip, dates || { startDate: null, endDate: null });
       }
-      return advance(s, res);
+      return advance(s);
     }
 
     if (s.step === "dates") {
       const skipDates = lower === "skip";
       const dates = skipDates ? { startDate: null, endDate: null } : TripInput.tripDates(raw, s.trip.days);
-      if (!dates) return res.json({ reply: "Enter a valid start date today or later in YYYY-MM-DD format, or type 'skip'.", plannerStep: "dates" });
+      if (!dates) return { reply: "Enter a valid start date today or later in YYYY-MM-DD format, or type 'skip'.", plannerStep: "dates" };
       Object.assign(s.trip, dates, { skipDates, itinerary: null });
-      return advance(s, res);
+      return advance(s);
     }
 
     if (s.step === "budget") {
@@ -644,28 +614,27 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         const match = lower.replace(/,/g, "").match(/^(?:₹|inr|rs\.?)?\s*(\d+)\s*(k)?$/);
         const b = match ? Number(match[1]) * (match[2] ? 1000 : 1) : NaN;
         if (!Number.isSafeInteger(b) || b < 1)
-          return res.json({
+          return {
             reply: "❌ Please enter a valid budget (e.g. ₹5000) or type 'skip'.",
-          });
+          };
         s.trip.budget = b;
       }
       const prefix = s.trip.budget
         ? `✅ Budget set to **₹${s.trip.budget.toLocaleString("en-IN")}**\n\n`
         : "";
-      return advance(s, res, prefix);
+      return advance(s, prefix);
     }
 
     if (s.step === "destination") {
       if (TripInput.wantsDestinationHelp(raw)) {
         s.trip.suggestedDestination = TripInput.suggestedDestination(s.trip);
-        await saveSession(s);
-        return res.json({ reply: TripInput.destinationGuidance(s.trip), plannerStep: s.step });
+        return { reply: TripInput.destinationGuidance(s.trip), plannerStep: s.step };
       }
       if (/^(no|not that|another option)$/i.test(raw.trim())) {
-        return res.json({ reply: "Okay. Tell me a destination or the kind of place you prefer, and I'll keep your trip details.", plannerStep: s.step });
+        return { reply: "Okay. Tell me a destination or the kind of place you prefer, and I'll keep your trip details.", plannerStep: s.step };
       }
       if (/^(yes|sure|that one|sounds good)$/i.test(raw.trim()) && !s.trip.suggestedDestination) {
-        return res.json({ reply: "Which destination do you mean? Please name a city or place so I can check the route.", plannerStep: s.step });
+        return { reply: "Which destination do you mean? Please name a city or place so I can check the route.", plannerStep: s.step };
       }
       s.trip.destination = /^(yes|sure|that one|sounds good)$/i.test(raw.trim())
         ? s.trip.suggestedDestination
@@ -677,7 +646,7 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
       if (s.trip.transport) await C.ensureRoute(s.trip);
       s.activeCity = s.trip.destination;
       s.trip.itinerary = null;
-      return advance(s, res, `Lovely — **${s.trip.destination}** it is.\n\n`);
+      return advance(s, `Lovely — **${s.trip.destination}** it is.\n\n`);
     }
 
     if (s.step === "transport") {
@@ -685,43 +654,39 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
       const t =
         tMap[raw] || ["train", "car", "bus", "flight"].find((x) => lower.includes(x));
       if (!t)
-        return res.json({ reply: "❌ Reply 1 (Train) · 2 (Car) · 3 (Bus) · 4 (Flight)" });
+        return { reply: "❌ Reply 1 (Train) · 2 (Car) · 3 (Bus) · 4 (Flight)" };
       s.trip.transport = t;
       const route = await C.ensureRoute(s.trip);
       if (t === "train") {
         s.step = "train_class";
-        await saveSession(s);
-        return res.json({ reply: C.Train.trainClassMenu(route.km) });
+        return { reply: C.Train.trainClassMenu(route.km) };
       }
       if (t === "bus") {
         s.step = "bus_type";
-        await saveSession(s);
-        return res.json({ reply: C.T.busMenu(route.km) });
+        return { reply: C.T.busMenu(route.km) };
       }
       if (t === "flight") {
         s.step = "flight_class";
-        await saveSession(s);
-        return res.json({ reply: C.T.flightMenu(route.km) });
+        return { reply: C.T.flightMenu(route.km) };
       }
       if (t === "car") {
         s.step = "car_fuel";
-        await saveSession(s);
-        return res.json({ reply: C.QUESTION.car_fuel });
+        return { reply: C.QUESTION.car_fuel };
       }
     }
 
     if (s.step === "train_class") {
       const details = C.Train.trainSelection(raw);
-      if (!details) return res.json({ reply: C.Train.trainClassMenu(), plannerStep: s.step });
-      return finalizeTransport(s, res, details);
+      if (!details) return { reply: C.Train.trainClassMenu(), plannerStep: s.step };
+      return finalizeTransport(s, details);
     }
 
     if (s.step === "bus_type" || s.step === "flight_class") {
       const isBus = s.step === "bus_type";
       const options = isBus ? C.T.BUS_TYPES : C.T.FLIGHT_CLASSES;
       const option = options.find((name, index) => String(index + 1) === raw || name.toLowerCase() === lower);
-      if (!option) return res.json({ reply: isBus ? C.T.busMenu() : C.T.flightMenu(), plannerStep: s.step });
-      return finalizeTransport(s, res, { type: isBus ? "bus" : "flight", option });
+      if (!option) return { reply: isBus ? C.T.busMenu() : C.T.flightMenu(), plannerStep: s.step };
+      return finalizeTransport(s, { type: isBus ? "bus" : "flight", option });
     }
 
     if (s.step === "car_fuel") {
@@ -729,16 +694,16 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
       const f =
         fMap[raw] || ["petrol", "diesel", "cng", "ev"].find((x) => lower.includes(x));
       if (!f)
-        return res.json({
+        return {
           reply: "❌ Reply 1 (Petrol) · 2 (Diesel) · 3 (CNG) · 4 (EV)",
-        });
+        };
       s.trip.carFuelType = f;
-      return finalizeTransport(s, res, { type: "car", option: f.toUpperCase() });
+      return finalizeTransport(s, { type: "car", option: f.toUpperCase() });
     }
 
     // Older sessions may still be on this retired step.
     if (s.step === "car_mileage") {
-      return finalizeTransport(s, res, { type: "car", option: s.trip.carFuelType?.toUpperCase() || "Car" });
+      return finalizeTransport(s, { type: "car", option: s.trip.carFuelType?.toUpperCase() || "Car" });
     }
 
     if (s.step === "hotel") {
@@ -749,29 +714,89 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), async (req, res) =>
         h = ["budget", "standard", "luxury"].find((type, index) => type === lower || String(index + 1) === raw);
       }
       if (!h)
-        return res.json({
+        return {
           reply: "❌ Reply 1 (Budget) · 2 (Standard) · 3 (Luxury), or 'no'.",
-        });
+        };
       s.trip.hotelType = h;
-      return advance(s, res);
+      return advance(s);
     }
 
     if (s.step === "summary") {
-      return res.json({
+      return {
         reply:
           "Tap **Confirm** to generate your itinerary, or an Edit button to change a detail.",
-      });
+      };
     }
 
     const fallbackReply = await C.askAI(raw, city);
-    return res.json({ reply: fallbackReply });
+    return { reply: fallbackReply };
 
-  } catch (err) {
-    console.error("CHAT ERROR:", err);
-    return res.status(500).json({
-      reply: "Something went wrong on our end. Please try again in a moment.",
-    });
+}
+
+const activeRequests = new Set();
+router.post("/", requireAuth, providerRateLimit("chat", 30), chatRequestContext, async (req, res) => {
+  const output = chatTransport(req, res);
+  const userId = req.user?.id;
+  const { message, lat, lng, city, requestId, replaceTurnId } = req.body || {};
+  if (!userId) return output.error(401, "Authentication required.");
+  if (typeof message !== "string" || !message.trim() || message.length > 2000) {
+    return output.error(400, "Enter a message of 1–2000 characters.");
   }
+  if (city != null && (typeof city !== "string" || city.length > 160)) return output.error(400, "Invalid city.");
+  for (const [value, limit] of [[lat, 90], [lng, 180]]) {
+    if (value != null && (!["string","number"].includes(typeof value) || !Number.isFinite(Number(value)) || Math.abs(value) > limit)) {
+      return output.error(400, "Invalid coordinates.");
+    }
+  }
+  const key = requestId && typeof requestId === "string" && requestId.length <= 100 ? userId + ":" + requestId : null;
+  if (key && activeRequests.has(key)) return output.error(409, "This message is still being processed.");
+  if (key) activeRequests.add(key);
+  try {
+    const s = await loadSession(userId);
+    const original = message.trim();
+    const turn = Turns.beginTurn(s, req.body, original);
+    if (turn.replay) return output.send(turn.replay);
+    const input = Language.prepareTurn(s, original);
+    setChatLanguage(s.language || "en");
+    if (replaceTurnId && /\b(save|store)\b.*\b(trip|itinerary|plan)\b/i.test(input.raw)) {
+      return output.error(409, "Send a new message to save a trip. Editing cannot repeat a save.");
+    }
+    const payload = input.reply ? { reply: input.reply, localized: true, plannerStep: s.step }
+      : input.advance ? await advance(s, input.prefix)
+      : await answer(s, input.raw, { userId, lat, lng, city, requestId });
+    requestSignal()?.throwIfAborted();
+    const body = Language.localizeResponse(s, original, payload);
+    delete body.localized;
+    body.followUps = makeSuggestions({ query: input.raw, session: s, response: body });
+    const content = historyText(body);
+    if (!content) return output.error(502, "No response received. Please try again.");
+    body.turnId = Turns.finishTurn(s, turn, body, content);
+    delete body.quotedText;
+    await saveSession(s);
+    return output.send({ ...body, revision: s.revision });
+  } catch (err) {
+    if (res.destroyed || res.writableEnded) return;
+    if (err.chatStatus) return output.error(err.chatStatus, err.message);
+    if (err.status === 429) return output.error(429, "The assistant is busy. Please try again shortly.");
+    if (err.name === "VersionError" || err.code === 11000) return output.error(409, "Conversation changed. Reopen it and retry.");
+    console.error("[chat] response failed", err.name, err.status || "unavailable");
+    return output.error(503, "The response was interrupted. Please try again.");
+  } finally {
+    if (key) activeRequests.delete(key);
+  }
+});
+
+router.post("/feedback", requireAuth, async (req, res) => {
+  const { turnId, feedback } = req.body || {};
+  if (typeof turnId !== "string" || !turnId || turnId.length > 100 || !["up","down"].includes(feedback)) {
+    return res.status(400).json({ error: "Invalid feedback." });
+  }
+  const result = await ChatSession.updateOne(
+    { userId: req.user.id, transcript: { $elemMatch: { turnId, role: "assistant" } } },
+    { $set: { "transcript.$.feedback": feedback }, $inc: { __v: 1 } }
+  );
+  if (!result.matchedCount) return res.status(404).json({ error: "Message not found." });
+  return res.json({ feedback });
 });
 
 router.post("/reset", requireAuth, async (req, res) => {
@@ -780,9 +805,15 @@ router.post("/reset", requireAuth, async (req, res) => {
     if (!userId) return res.status(401).json({ error: "Authentication required." });
     const s = await loadSession(userId);
 
+    // Preserve the current thread before beginning a fresh one.
+    await archiveSession(s);
+
     Ctx.clearHistory(s);
 
     s.step = null;
+    s.language = "en";
+    s.archiveId = undefined;
+    s.archiveTitle = undefined;
     s.trip = {};
     s.lastNearbyResults = [];
     s.lastNearbyIntent = null;
@@ -790,10 +821,68 @@ router.post("/reset", requireAuth, async (req, res) => {
     s.lastGuideTopic = null;
 
     await saveSession(s);
-    return res.json({ success: true });
+    return res.json({ success: true, revision: s.revision });
   } catch (err) {
     console.error("[chat reset] error:", err.message);
+    if (err?.name === "VersionError") return res.status(409).json({ error: "Conversation changed. Refresh and retry." });
     return res.status(500).json({ error: "Couldn't start a new chat. Please try again." });
+  }
+});
+
+router.get("/conversations", requireAuth, async (req, res) => {
+  try {
+    const conversations = await ChatConversation.find({ userId: req.user.id })
+      .sort({ updatedAt: -1 }).limit(50).select("title updatedAt").lean();
+    return res.json({ conversations: conversations.map((item) => ({
+      id: String(item._id), title: item.title, updatedAt: item.updatedAt,
+    })) });
+  } catch {
+    return res.status(500).json({ error: "Could not load conversations." });
+  }
+});
+
+router.get("/conversations/:id", requireAuth, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation." });
+  const conversation = await ChatConversation.findOne({ _id: req.params.id, userId: req.user.id }).lean();
+  if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+  return res.json({ id: String(conversation._id), title: conversation.title,
+    history: Turns.publicHistory(conversation.snapshot?.history || []) });
+});
+
+router.patch("/conversations/:id", requireAuth, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation." });
+  const title = typeof req.body?.title === "string" ? req.body.title.trim().replace(/\s+/g, " ") : "";
+  if (!title || title.length > 80) return res.status(400).json({ error: "Title must be 1–80 characters." });
+  const conversation = await ChatConversation.findOneAndUpdate(
+    { _id: req.params.id, userId: req.user.id }, { $set: { title } }, { new: true }
+  );
+  if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+  return res.json({ id: String(conversation._id), title: conversation.title });
+});
+
+router.delete("/conversations/:id", requireAuth, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation." });
+  const deleted = await ChatConversation.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
+  if (!deleted) return res.status(404).json({ error: "Conversation not found." });
+  return res.json({ deleted: true });
+});
+
+router.post("/conversations/:id/resume", requireAuth, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation." });
+    const conversation = await ChatConversation.findOne({ _id: req.params.id, userId: req.user.id }).lean();
+    if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+    const session = await loadSession(req.user.id);
+    if (String(session.archiveId) !== req.params.id) {
+      await archiveSession(session);
+      restoreSession(session, conversation.snapshot);
+      session.archiveId = conversation._id;
+      session.archiveTitle = conversation.title;
+    }
+    await saveSession(session);
+    return res.json({ history: Turns.publicHistory(Turns.entries(session)), revision: session.revision, step: session.step, title: conversation.title });
+  } catch {
+    return res.status(500).json({ error: "Could not resume conversation." });
   }
 });
 

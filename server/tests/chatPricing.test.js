@@ -93,4 +93,7 @@ test("chat keeps Kerala trip context, prices only dated choices and saves the co
   assert.deepEqual(saved.itinerary.data, confirmed.data);
   assert.equal((await send("refresh quotes")).type, "tripSummary");
   assert.equal(session.step, "summary");
+  assert.equal(session.history.at(-2).content, "refresh quotes");
+  assert.equal(session.history.at(-1).role, "assistant");
+  assert.ok(session.history.length <= 20);
 });

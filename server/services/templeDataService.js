@@ -6,7 +6,7 @@ const GEMINI_KEY = process.env.GEMINI_API_KEY;
  * Core Gemini caller — tries models in order, throws on all failure.
  * UPDATED June 2026: gemini-1.5/2.0 models shut down.
  */
-const askGemini = async (prompt) => {
+const askGemini = async (prompt, { signal } = {}) => {
   if (!GEMINI_KEY) throw new Error("GEMINI_API_KEY environment variable is not set");
 
   const models = [
@@ -19,6 +19,7 @@ const askGemini = async (prompt) => {
   let lastError = null;
 
   for (const model of models) {
+    signal?.throwIfAborted();
     try {
       console.log(`[GEMINI] Attempting model: ${model}`);
 
@@ -34,7 +35,7 @@ const askGemini = async (prompt) => {
             { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" },
           ],
         },
-        { params: { key: GEMINI_KEY }, timeout: 45000, headers: { "Content-Type": "application/json" } }
+        { signal, params: { key: GEMINI_KEY }, timeout: 45000, headers: { "Content-Type": "application/json" } }
       );
 
       const candidate = response.data?.candidates?.[0];
@@ -47,6 +48,7 @@ const askGemini = async (prompt) => {
       console.log(`[GEMINI] Success with ${model}, length: ${text.length}`);
       return text.trim();
     } catch (err) {
+      signal?.throwIfAborted();
       const status = err.response?.status;
       const errMsg = err.response?.data?.error?.message || err.message;
       console.error(`[GEMINI] ${model} failed — status: ${status}, error: ${errMsg}`);

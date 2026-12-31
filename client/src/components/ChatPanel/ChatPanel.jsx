@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { ArrowDown, ArrowUp, Check, Copy, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import "./ChatPanel.css";
 import MessageFormatter from "./MessageFormatter";
-import { API_URL } from "../../config";
-
-const API_BASE = API_URL;
+import ChatCards from "./ChatCards";
+import { useChatThread } from "./useChatThread";
 
 const TEMPLE_QUICK_ACTIONS = [
   "What is special about this temple?",
@@ -15,314 +15,88 @@ const TEMPLE_QUICK_ACTIONS = [
 
 const GENERAL_QUICK_ACTIONS = ["Plan a trip", "Places near me", "Food near me", "Nearby hotels"];
 
-const TEMPLE_NAME_RE = /temple|mandir|kovil|devasthanam|shrine|\bmath\b/i;
-const looksLikeTemple = (name = "") => TEMPLE_NAME_RE.test(name);
 
-const FOLLOWUP_POOLS = {
-  temple: ["Temple timings", "Festivals here", "Nearby food", "Temple story", "How to reach", "Who built this?"],
-  food: ["Best restaurants", "Budget food", "Vegetarian options", "Local desserts", "Street food spots"],
-  trip: ["Hotels", "Transport options", "Budget breakdown", "Weather forecast", "Best time to visit"],
-  places: ["More like this", "Best time to visit", "How do I get there?", "Nearby food"],
-  general: ["Plan a trip", "Places near me", "Food recommendations", "Nearby hotels"],
-};
-
-const classifyReply = (msg, isTempleMode) => {
-  if (msg.type === "places") return isTempleMode ? "temple" : "places";
-  const t = (msg.text || "").toLowerCase();
-  if (isTempleMode || /temple|deity|darshan|shrine/.test(t)) return "temple";
-  if (/food|dish|restaurant|cuisine\b|\beat\b|sadya|thali/.test(t)) return "food";
-  if (/\btrip\b|itinerary|\bhotel\b|\bbudget\b|transport|travel plan/.test(t)) return "trip";
-  return "general";
-};
-
-const getFollowUps = (msg, isTempleMode, askedSet) => {
-  if (msg.plannerStep) return [];
-  if (msg.followUps?.length) return msg.followUps.filter((f) => !askedSet.has(f)).slice(0, 4);
-
-  const pool = FOLLOWUP_POOLS[classifyReply(msg, isTempleMode)] || FOLLOWUP_POOLS.general;
-  let remaining = pool.filter((f) => !askedSet.has(f));
-  if (remaining.length < 3) remaining = pool;
-  return remaining.slice(0, 4);
-};
-
-/* ── Stable session identity ── */
-const getOrCreateAnonId = () => {
-  let id = localStorage.getItem("sarathi_chat_session_id");
-  if (!id) {
-    id = (crypto?.randomUUID && crypto.randomUUID()) ||
-      `anon-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    localStorage.setItem("sarathi_chat_session_id", id);
-  }
-  return id;
-};
-
-const getUserId = () => {
-  try {
-    const authedId = JSON.parse(localStorage.getItem("user"))?._id;
-    if (authedId) return authedId;
-  } catch {
-    /* no stored user — fall through to anonymous id */
-  }
-  return getOrCreateAnonId();
-};
-
-const authHeaders = () => {
-  const token = localStorage.getItem("token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
-
-const makeId = () =>
-  (crypto?.randomUUID && crypto.randomUUID()) ||
-  `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-/* ── Never let an unvalidated backend response reach rendering. ── */
-const validateChatResponse = (data, isTempleMode) => {
-  if (isTempleMode) {
-    return {
-      text: typeof data?.reply === "string" && data.reply.trim()
-        ? data.reply
-        : "I couldn't retrieve a response. Please try again.",
-      research: data?.research || null,
-    };
-  }
-  if (data?.type === "places") {
-    return { ...data, data: Array.isArray(data.data) ? data.data : [] };
-  }
-  if (typeof data?.reply === "string") {
-    return { ...data, text: data.reply };
-  }
-  if (data?.type) {
-    return data;
-  }
-  return { text: "Sorry, I couldn't process that response. Please try again.", isError: true };
-};
-
-const ChatPanel = ({ closeChat, templeContext = null }) => {
+function ChatThread({ closeChat, templeContext }) {
   const isTempleMode = !!templeContext;
-  const QUICK_ACTIONS = isTempleMode ? TEMPLE_QUICK_ACTIONS : GENERAL_QUICK_ACTIONS;
-
-  const getInitialMessage = () =>
-    isTempleMode
-      ? {
-          id: makeId(),
-          text: `Namaste 🙏 I'm your spiritual guide for ${templeContext.name}.\n\nAsk me about history, rituals, festivals, darshan timings, or how to reach here.`,
-          sender: "bot",
-        }
-      : { id: makeId(), text: "Hi 👋 I'm Sarathi AI. Ask me anything about your next trip.", sender: "bot" };
-
-  const [messages, setMessages] = useState([getInitialMessage()]);
+  const starters = isTempleMode ? TEMPLE_QUICK_ACTIONS : GENERAL_QUICK_ACTIONS;
+  const {
+    messages, pending, failed, loading, instance, historyError, conversations, needsReload,
+    switchThread, toggleHistory, changeArchive, send, stop, feedback, retry,
+  } = useChatThread(templeContext);
   const [input, setInput] = useState("");
-  const [typing, setTyping] = useState(false);
-  const [showQuickActions, setShowQuickActions] = useState(true);
-  const chatEndRef = useRef(null);
+  const [renamingId, setRenamingId] = useState(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [edit, setEdit] = useState(null);
+  const [copyStatus, setCopyStatus] = useState(null);
+  const [scrolledUp, setScrolledUp] = useState(false);
   const bodyRef = useRef(null);
   const inputRef = useRef(null);
-  const askedRef = useRef(new Set());
-  const abortControllerRef = useRef(null);
+  const follow = useRef(true);
+  const busy = loading || !!pending;
+  const locked = busy || !!edit || needsReload;
+  const visible = pending ? [...messages.slice(0, pending.index), pending.question] : messages;
+  const asked = new Set(visible.filter(item => item.sender === "user").map(item => item.text));
 
-  /* ── NEW: rehydrate from the real backend session on mount.
-     FIX: previously every mount showed a blank "Hi 👋" greeting
-     even when MongoDB still had an in-progress trip or a real
-     conversation history, which made replies like the "How many
-     travellers?" reprompt look like a random bug instead of a
-     continuation of a session the user couldn't see. This is
-     read-only — it never mutates the backend session, and if the
-     fetch fails or there's no prior history it silently falls back
-     to the normal greeting exactly as before. Skipped in temple
-     mode, which is scoped per-temple, not per-user. */
-  useEffect(() => {
-    if (isTempleMode) return;
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/chat/session/${getUserId()}`, { headers: authHeaders() });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (cancelled) return;
-
-        if (Array.isArray(data.history) && data.history.length > 0) {
-          const rehydrated = data.history.map((h) => ({
-            id: makeId(),
-            text: h.content,
-            sender: h.role === "user" ? "user" : "bot",
-          }));
-          setMessages(rehydrated);
-          setShowQuickActions(false);
-        }
-      } catch {
-        // Non-fatal — keep the default greeting if this fails.
-      }
-    })();
-
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    abortControllerRef.current?.abort();
-    setMessages([getInitialMessage()]);
-    setInput("");
-    setShowQuickActions(true);
-    askedRef.current = new Set();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templeContext?.name]);
-
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    if (nearBottom) {
-      chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    }
-  }, [messages, typing]);
-
-  useEffect(() => {
-    return () => abortControllerRef.current?.abort();
-  }, []);
-
-  const navigateTo = (place) => {
-    const lat = localStorage.getItem("lat");
-    const lng = localStorage.getItem("lng");
-    window.open(
-      lat && lng
-        ? `https://www.google.com/maps/dir/?api=1&origin=${lat},${lng}&destination=${place.lat},${place.lng}`
-        : `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`,
-      "_blank"
-    );
+  const renameConversation = id => {
+    if (!renameValue.trim() || busy) return;
+    changeArchive(id, renameValue.trim());
+    setRenamingId(null);
   };
 
-  const resetChat = async () => {
-    abortControllerRef.current?.abort();
+  const focusLatest = () => {
+    follow.current = true;
+    setScrolledUp(false);
+    if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+  };
+
+  useLayoutEffect(() => {
+    focusLatest();
+    setEdit(null);
+    setInput("");
+    setRenamingId(null);
+  }, [instance]);
+
+  useLayoutEffect(() => {
+    const inputElement = inputRef.current;
+    if (inputElement) {
+      inputElement.style.height = "auto";
+      inputElement.style.height = Math.min(inputElement.scrollHeight, 144) + "px";
+    }
+    if (follow.current) focusLatest();
+  }, [messages, pending, failed, input, conversations]);
+
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timer = setTimeout(() => setCopyStatus(null), 2200);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
+
+  const sendMessage = (text = input, replaceTurnId) => {
+    if (busy || needsReload || !text.trim() || (edit && !replaceTurnId)) return;
+    if (!replaceTurnId && text === input) setInput("");
+    setEdit(null);
+    focusLatest();
+    send(text, replaceTurnId);
+    inputRef.current?.focus({ preventScroll: true });
+  };
+
+  const regenerate = user => {
+    if (user !== messages[messages.length - 2] &&
+      !window.confirm("Regenerate this response and remove the messages after it?")) return;
+    sendMessage(user.text, user.turnId);
+  };
+
+  const copy = async (msg, target) => {
     try {
-      await fetch(`${API_BASE}/api/chat/reset`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({}),
-      });
+      await navigator.clipboard.writeText(msg.type ? target.closest(".chat-entry").querySelector(".chat-answer").innerText : msg.text);
+      setCopyStatus({ id: msg.id, label: "Copied" });
     } catch {
-      // Non-fatal — UI still resets locally even if the backend call fails.
-    }
-    setMessages([getInitialMessage()]);
-    setInput("");
-    setShowQuickActions(true);
-    askedRef.current = new Set();
-  };
-
-  const sendMessage = async (text) => {
-    const msg = (text || input).trim();
-    if (!msg || typing) return;
-
-    askedRef.current.add(msg);
-
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    setMessages((prev) => {
-      if (prev.filter((m) => m.sender === "user").length === 0) {
-        setShowQuickActions(false);
-      }
-      return [...prev, { id: makeId(), text: msg, sender: "user" }];
-    });
-    setInput("");
-    setTyping(true);
-
-    try {
-      const endpoint = isTempleMode
-        ? `${API_BASE}/api/temples/chat`
-        : `${API_BASE}/api/chat`;
-
-      const payload = isTempleMode
-        ? {
-            message: msg,
-            templeName: templeContext.name,
-            placeId: templeContext.placeId || templeContext.id || null,
-            address: templeContext.address || "",
-            lat: templeContext.lat ?? null,
-            lng: templeContext.lng ?? null,
-            rating: templeContext.rating || null,
-            openNow: templeContext.openNow ?? null,
-            deity: templeContext.deity || null,
-            enriched: templeContext.enriched || null,
-          }
-        : {
-            message: msg,
-            lat: localStorage.getItem("lat"),
-            lng: localStorage.getItem("lng"),
-            city: localStorage.getItem("city"),
-          };
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-
-      let data;
-      try {
-        data = await res.json();
-      } catch {
-        throw new Error(
-          `Server returned a non-JSON response (HTTP ${res.status}). The backend may be starting up — please try again in a moment.`
-        );
-      }
-
-      if (!res.ok) {
-        throw new Error(data?.error || `Server error (HTTP ${res.status}). Please try again.`);
-      }
-
-      const safeMsg = validateChatResponse(data, isTempleMode);
-
-      setTyping(false);
-      setMessages((prev) => [...prev, { id: makeId(), ...safeMsg, sender: "bot" }]);
-    } catch (err) {
-      if (err.name === "AbortError") {
-        return;
-      }
-
-      setTyping(false);
-
-      let userFacingError = err.message;
-      if (
-        err.message.includes("Failed to fetch") ||
-        err.message.includes("NetworkError") ||
-        err.message.includes("ECONNREFUSED")
-      ) {
-        userFacingError = "Unable to reach the server. Please check your connection or try again in a moment.";
-      } else if (err.message.includes("503") || err.message.includes("502")) {
-        userFacingError = "The AI service is temporarily unavailable. Please try again shortly.";
-      } else if (err.message.includes("429")) {
-        userFacingError = "Too many requests — the AI is busy. Please wait a few seconds and try again.";
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        { id: makeId(), text: userFacingError, sender: "bot", isError: true, failedText: msg },
-      ]);
-    } finally {
-      setTyping(false);
+      setCopyStatus({ id: msg.id, label: "Select the text to copy it" });
     }
   };
-
-  const handleKeyDown = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      sendMessage();
-    }
-  };
-
-  const renderTextLines = (text) =>
-    text.split("\n").map((line, j, arr) => (
-      <React.Fragment key={j}>
-        {line}
-        {j < arr.length - 1 && <br />}
-      </React.Fragment>
-    ));
 
   return (
-    <div className="chat-panel">
+    <section className="chat-panel" aria-label={isTempleMode ? "Temple Guide" : "Sarathi AI"}>
       {/* ── HEADER ── */}
       <div className="chat-header">
         <div className="chat-header-left">
@@ -342,15 +116,14 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
           </div>
         </div>
         <div className="chat-header-actions">
-          <button className="chat-icon-btn" onClick={resetChat} aria-label="New chat" title="New chat">
+          {!isTempleMode && <button className="chat-icon-btn" disabled={busy} onClick={toggleHistory} aria-label="Conversation history"
+            title="Conversation history" aria-expanded={!!conversations}>☷</button>}
+          <button className="chat-icon-btn" disabled={busy} onClick={() => switchThread("new")} aria-label="New chat" title="New chat">
             ↺
           </button>
           <button
             className="chat-icon-btn chat-close-btn"
-            onClick={() => {
-              abortControllerRef.current?.abort();
-              closeChat();
-            }}
+            onClick={closeChat}
             aria-label="Close"
           >
             ✕
@@ -358,410 +131,149 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
         </div>
       </div>
 
-      {/* ── BODY ── */}
-      <div className="chat-body" ref={bodyRef}>
-        {messages.map((msg, i) => {
-          const isPlainText = (!msg.type || msg.type === undefined) && msg.text;
-          const followUps =
-            msg.sender === "bot" && isPlainText && !msg.isError && !typing && i === messages.length - 1
-              ? getFollowUps(msg, isTempleMode, askedRef.current)
-              : [];
+      {historyError && <div className="chat-history-error" role="alert">{historyError}{needsReload && <button disabled={busy} onClick={() => switchThread("load")}>Reload conversation</button>}</div>}
+      {conversations && !isTempleMode && (
+        <div className="chat-history-panel" aria-label="Previous conversations">
+          <strong>Previous conversations</strong>
+          {conversations.length === 0 && <p>No saved conversations yet. Starting a new chat archives the current thread.</p>}
+          {conversations.map((item) => (
+            <div className="chat-history-item" key={item.id}>
+              {renamingId === item.id ? (
+                <>
+                  <input value={renameValue} maxLength={80} aria-label="Conversation title"
+                    onChange={(event) => setRenameValue(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === "Enter") renameConversation(item.id); }} />
+                  <button disabled={busy || !renameValue.trim()} onClick={() => renameConversation(item.id)}>Save</button>
+                  <button onClick={() => setRenamingId(null)}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <button className="chat-history-title" disabled={busy} onClick={() => switchThread("resume", item.id)}>{item.title}</button>
+                  <button onClick={() => { setRenamingId(item.id); setRenameValue(item.title); }} aria-label={`Rename ${item.title}`}>Rename</button>
+                  <button disabled={busy} onClick={() => {
+                    if (window.confirm("Delete this conversation permanently?")) changeArchive(item.id);
+                  }} aria-label={`Delete ${item.title}`}>Delete</button>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
+
+      <div className="chat-body" ref={bodyRef} role="log" aria-label="Conversation"
+        onScroll={event => {
+          const el = event.currentTarget;
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
+          setScrolledUp(!follow.current);
+        }}>
+        {visible.map((msg, i) => {
+          const bot = msg.sender === "bot";
+          const user = visible[i - 1];
+          const saved = msg.saved || /\b(?:save|store)\b.*\b(?:trip|plan|itinerary)\b/i.test(user?.text);
+          const latest = i === visible.length - 1 && !pending;
+          const suggestions = latest && !failed && !edit ? msg.followUps?.filter(item => !asked.has(item.prompt)) : [];
           return (
-            <div className={`chat-row ${msg.sender}`} key={msg.id}>
-              {msg.sender === "bot" && <div className="chat-avatar">{isTempleMode ? "🛕" : "✦"}</div>}
-
-              {isPlainText && (
-                <div className="chat-bubble-wrap">
-                  <div className={`chat-bubble ${msg.isError ? "chat-bubble-error" : ""}`}>
-                    {msg.isError ? (
-                      renderTextLines(msg.text)
-                    ) : msg.sender === "bot" ? (
-                      <MessageFormatter text={msg.text} />
-                    ) : (
-                      renderTextLines(msg.text)
-                    )}
-                    {msg.research?.sources?.length > 0 && <div className="chat-sources">
-                      <strong>Sources</strong>
-                      {msg.research.sources.slice(0, 4).filter((source) => typeof source.url === "string" && source.url.startsWith("https://")).map((source) => (
-                        <a key={source.sourceId || source.url} href={source.url} target="_blank" rel="noreferrer">{source.title || source.url}</a>
-                      ))}
+            <div className={"chat-row " + msg.sender} key={msg.id}>
+              {bot && <div className="chat-avatar" aria-hidden="true">{isTempleMode ? "🛕" : "✦"}</div>}
+              <div className="chat-entry">
+                {edit?.id === msg.id ? <div className="chat-editor">
+                  <textarea autoFocus aria-label="Edit your message" rows={3} maxLength={2000} value={edit.text}
+                    onKeyDown={event => { if (event.key === "Escape") setEdit(null); }}
+                    onChange={event => setEdit({ ...edit, text: event.target.value })} />
+                  <small>Saving replaces this message and all later replies.</small>
+                  <div>
+                    <button onClick={() => setEdit(null)}>Cancel edit</button>
+                    <button disabled={!edit.text.trim() || busy} onClick={() => sendMessage(edit.text, msg.turnId)}>Save edit</button>
+                  </div>
+                </div> : <>
+                  <div className="chat-answer">
+                    {msg.text && msg.type !== "savedTrips" && <div className="chat-bubble">
+                      {bot ? <MessageFormatter text={msg.text} /> : msg.text}
+                      {msg.sources?.length > 0 && <div className="chat-sources">
+                        <strong>Sources</strong>
+                        {msg.sources.map(({ url, title }, j) =>
+                          <a key={j} href={url} target="_blank" rel="noopener noreferrer">{title}</a>)}
+                      </div>}
                     </div>}
-                    {msg.isError && (
-                      <button
-                        className="chat-retry-btn"
-                        onClick={() => {
-                          if (msg.failedText) sendMessage(msg.failedText);
-                        }}
-                      >
-                        ↺ Retry
-                      </button>
-                    )}
+                    {msg.type && <ChatCards msg={msg} sendMessage={sendMessage} latest={latest && !locked} />}
                   </div>
 
-                  {followUps.length > 0 && (
-                    <div className="action-chips">
-                      {followUps.map((chip, ci) => (
-                        <button key={ci} className="action-chip" onClick={() => sendMessage(chip)}>
-                          {chip}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                  {!bot && msg.turnId && <div className="chat-message-actions">
+                    <button disabled={locked} onClick={() => setEdit(msg)} aria-label="Edit message" title="Edit message">
+                      <Pencil size={15} /> Edit
+                    </button>
+                  </div>}
 
-              {msg.type === "savedTrips" && (
-                <div className="chat-bubble-wrap">
-                  <div className="chat-bubble">
-                    <p>{msg.text || "Your saved trips"}</p>
-                    {msg.trips?.map((trip) => (
-                      <p key={trip.id}>{trip.name || trip.destination} · {trip.travellers || 1} traveller(s)</p>
-                    ))}
-                    <a href="/my-trips">Open My Trips</a>
-                  </div>
-                </div>
-              )}
-
-              {msg.type === "places" && (
-                <div className="chat-bubble-wrap">
-                  <div className="chat-cards">
-                    {msg.data?.map((p, idx) => {
-                      const isDish = p.lat == null || p.lng == null;
-                      const isTemple = !isDish && (isTempleMode || looksLikeTemple(p.name));
-                      return (
-                        <div key={p.placeId || idx} className={`chat-card ${isDish ? "chat-card-dish" : ""}`}>
-                          <div className="chat-card-media">
-                            <img src={p.image} alt={p.name} loading="lazy" />
-                            {!isDish && p.openNow != null && (
-                              <span className={`chat-card-badge ${p.openNow ? "open" : "closed"}`}>
-                                {p.openNow ? "Open" : "Closed"}
-                              </span>
-                            )}
-                            {isDish && <span className="chat-card-badge dish">🍽 Must Try</span>}
-                          </div>
-                          <div className="card-content">
-                            <h4>{p.name}</h4>
-                            <p className="card-meta">
-                              {p.rating && <span className="card-rating">⭐ {p.rating}</span>}
-                              {p.reviewsCount != null && <span className="card-dot">·</span>}
-                              {p.reviewsCount != null && <span>{p.reviewsCount} reviews</span>}
-                              {!isDish && p.distanceKm != null && <span className="card-dot">·</span>}
-                              {!isDish && p.distanceKm != null && <span>{p.distanceKm} km</span>}
-                            </p>
-                            {p.bestTime && <p className="subtitle">{p.bestTime}</p>}
-                            {p.description && <p className="desc">{p.description}</p>}
-                            <div className="card-actions">
-                              {!isDish && <button onClick={() => navigateTo(p)}>Navigate</button>}
-                              {isTemple && (
-                                <button
-                                  className="card-secondary"
-                                  onClick={() => sendMessage(`Tell me the story of ${p.name}`)}
-                                >
-                                  Temple Story
-                                </button>
-                              )}
-                              {isDish && (
-                                <button
-                                  className="card-secondary"
-                                  onClick={() => sendMessage(`Best restaurants for ${p.name}`)}
-                                >
-                                  Find Restaurants
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {msg.reprompt && (
-                    <div className="chat-bubble" style={{ marginTop: 6 }}>
-                      <MessageFormatter text={msg.reprompt} />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* ── TRIP SUMMARY ── */}
-              {msg.type === "tripSummary" && (
-                <div className="trip-summary-card">
-                  <div className="summary-head">
-                    <span>📋 Trip Summary</span>
-                    <strong>{msg.summary?.pricing?.completeTotal == null ? "Prices unavailable" : `₹${msg.summary.pricing.completeTotal.toLocaleString()}`}</strong>
-                  </div>
-
-                  <div className="summary-grid">
-                    {[
-                      ["From", msg.summary?.from],
-                      ["To", msg.summary?.to],
-                      ["Travelers", msg.summary?.travellers],
-                      ["Days", msg.summary?.days],
-                      ["Hotel", msg.summary?.hotelType],
-                      ...(msg.summary?.distanceKm ? [["Distance", `${msg.summary.distanceKm} km`]] : []),
-                      ...(msg.summary?.travelTime ? [["Travel time", msg.summary.travelTime]] : []),
-                    ].map(([k, v]) => (
-                      <div key={k} className="summary-row">
-                        <span>{k}</span>
-                        <span>{v}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="summary-costs" role="status">
-                    {msg.summary?.pricing?.selectedQuotes?.map((quote) => (
-                      <div className="summary-row" key={`${quote.provider}-${quote.category}`}>
-                        <span>{quote.label} · {quote.provider}</span>
-                        <span>₹{quote.total.toLocaleString()} <a href={quote.sourceUrl} target="_blank" rel="noreferrer">Source</a></span>
-                      </div>
-                    ))}
-                    {msg.summary?.pricing?.completeTotal != null ? (
-                      <div className="summary-row"><span>Quoted total</span><strong>₹{msg.summary.pricing.completeTotal.toLocaleString()}</strong></div>
-                    ) : (
-                      <p>Current prices unavailable for {msg.summary?.pricing?.missing?.join(", ") || "this trip"}. Budget fit is unverified.</p>
-                    )}
-                  </div>
-                  <button className="summary-confirm" onClick={() => sendMessage("confirm trip")}>
-                    ✅ Confirm &amp; Generate Itinerary
-                  </button>
-
-                  <div className="summary-edits">
-                    <button onClick={() => sendMessage("edit budget")}>Budget</button>
-                    <button onClick={() => sendMessage("edit dates")}>Dates</button>
-                    <button onClick={() => sendMessage("edit days")}>Days</button>
-                    <button onClick={() => sendMessage("edit travellers")}>Travelers</button>
-                    <button onClick={() => sendMessage("edit transport")}>Transport</button>
-                    <button onClick={() => sendMessage("edit hotel")}>Hotel</button>
-                    <button onClick={() => sendMessage("edit destination")}>Destination</button>
-                  </div>
-                </div>
-              )}
-
-              {msg.type === "itinerary" && (
-                <div className="itinerary-box">
-                  {msg.route && (
-                    <div className="budget-card">
-                      <div className="budget-row">
-                        <span>
-                          📍 {msg.route.from} → {msg.route.to}
-                        </span>
-                      </div>
-                      <div className="budget-row">
-                        <span>Distance</span>
-                        <span>{msg.route.distanceKm} km</span>
-                      </div>
-                      <div className="budget-row">
-                        <span>Travel time</span>
-                        <span>{msg.route.duration}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {msg.transportDetails?.fare && (
-                    <div className="budget-card">
-                      <div className="budget-row">
-                        <span style={{ textTransform: "capitalize" }}>🚍 {msg.transportDetails.type}</span>
-                        <span>
-                          {msg.transportDetails.option}
-                          {msg.transportDetails.klass ? ` · ${msg.transportDetails.klass}` : ""}
-                        </span>
-                      </div>
-                      <div className="budget-row">
-                        <span>Fare · {msg.transportDetails.source}</span>
-                        <span>₹{msg.transportDetails.fare.toLocaleString()}/{msg.transportDetails.type === "car" ? "vehicle" : "person"} one way</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {msg.pricing?.missing?.length > 0 && <p role="status">Live prices unavailable for {msg.pricing.missing.join(", ")}. Confirm costs before booking.</p>}
-                  {msg.budget && !msg.pricing && (
-                    <div className="budget-card">
-                      <div className="budget-total">
-                        <span>Total Budget</span>
-                        <strong>₹{msg.budget.total?.toLocaleString()}</strong>
-                      </div>
-                      {[
-                        ["Hotel", msg.budget.hotel],
-                        ["Food", msg.budget.food],
-                        ["Transport", msg.budget.transport],
-                        ["Activities", msg.budget.activities],
-                        ["Local transport", msg.budget.localTransport],
-                        ["Parking allowance", msg.budget.parking],
-                        ["Contingency", msg.budget.contingency],
-                      ].map(([label, val]) => (
-                        <div key={label} className="budget-row">
-                          <span>{label}</span>
-                          <span>₹{val?.toLocaleString()}</span>
-                        </div>
-                      ))}
-                      <div className="budget-row"><span>Estimated group total</span><span>₹{msg.budget.used?.toLocaleString()}</span></div>
-                      <div className="budget-row"><span>Per traveller</span><span>₹{msg.budget.perPerson?.toLocaleString()}</span></div>
-                      <div className="budget-row"><span>Per day</span><span>₹{msg.budget.perDay?.toLocaleString()}</span></div>
-                      <p>Estimated range ₹{msg.budget.range?.low?.toLocaleString()}–₹{msg.budget.range?.high?.toLocaleString()}. Check current prices before booking.</p>
-                    </div>
-                  )}
-                  <p>{msg.feasibilityNote}</p>
-                  {msg.unscheduled?.length > 0 && <p role="alert">Unscheduled: {msg.unscheduled.map((item) => item.place.name).join(", ")}</p>}
-                  {msg.data?.map((day, idx) => (
-                    <div key={idx} className="day-card">
-                      <h3>Day {day.day}</h3>
-                      {day.schedule?.map((item, jdx) => (
-                        <div key={jdx} className="mini-card">
-                          {item.place?.image && <img src={item.place.image} alt="" />}
-                          <div>
-                            <p>{item.place?.name || "Unnamed place"}</p>
-                            <small>
-                              {item.bestTime}
-                              {item.visitDuration ? ` · ${item.visitDuration}` : ""}
-                            </small>
-                            {item.place && (
-                              <button className="mini-card-navigate" onClick={() => navigateTo(item.place)}>
-                                Navigate
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                  <button onClick={() => sendMessage("Save this itinerary")}>Save this itinerary</button>
-                </div>
-              )}
-
-              {msg.type === "budgetExceeded" && (
-                <div className="budget-warning-card">
-                  <h3>⚠️ Budget Exceeded</h3>
-                  <p>The estimated trip cost exceeds your budget.</p>
-                  <div className="budget-breakdown">
-                    <div className="budget-line">
-                      <strong>Hotel</strong>
-                    </div>
-                    <div className="budget-subline">
-                      ₹{msg.budgetData?.hotelRate} × {Math.max(0, (msg.budgetData?.days || 1) - 1)} nights × {msg.budgetData?.roomsNeeded} rooms
-                    </div>
-                    <div className="budget-value">₹{msg.budgetData?.hotelCost?.toLocaleString()}</div>
-                    <hr />
-                    <div className="budget-line">
-                      <strong>Food</strong>
-                    </div>
-                    <div className="budget-subline">
-                      ₹{msg.budgetData?.foodRate} × {msg.budgetData?.travellers} travelers × {msg.budgetData?.days} days
-                    </div>
-                    <div className="budget-value">₹{msg.budgetData?.foodCost?.toLocaleString()}</div>
-                    <hr />
-                    <div className="budget-line">
-                      <strong>Transport</strong>
-                    </div>
-                    <div className="budget-subline">
-                      Round trip estimate, {msg.budgetData?.transport === "car" ? "per vehicle" : "per traveller"}
-                    </div>
-                    <div className="budget-value">₹{msg.budgetData?.transportCost?.toLocaleString()}</div>
-                    <hr />
-                    <div className="budget-line">
-                      <strong>🎟 Activities</strong>
-                    </div>
-                    <div className="budget-value">₹{msg.budgetData?.activitiesCost?.toLocaleString()}</div>
-                    <div className="budget-line"><strong>Local transport</strong></div>
-                    <div className="budget-value">₹{msg.budgetData?.localTransportCost?.toLocaleString()}</div>
-                    <div className="budget-line"><strong>Parking allowance</strong></div>
-                    <div className="budget-value">₹{msg.budgetData?.parkingCost?.toLocaleString()}</div>
-                    <div className="budget-line"><strong>Contingency</strong></div>
-                    <div className="budget-value">₹{msg.budgetData?.contingencyCost?.toLocaleString()}</div>
-                    <hr />
-                    <div className="budget-total">Budget: ₹{msg.budgetData?.budget?.toLocaleString()}</div>
-                    <div className="budget-total">Required: ₹{msg.budgetData?.totalCost?.toLocaleString()}</div>
-                    <div className="budget-short">Need Extra: ₹{msg.budgetData?.shortBy?.toLocaleString()}</div>
-                  </div>
-                  <div className="budget-actions">
-                    <button onClick={() => sendMessage("update budget")}>Update Budget</button>
-                    <button onClick={() => sendMessage("change plan")}>Change Plan</button>
-                    <button onClick={() => sendMessage("Make this trip cheaper")}>Try cheaper option</button>
-                  </div>
-                </div>
-              )}
+                  {bot && !msg.welcome && <div className="chat-message-actions">
+                    <button onClick={event => copy(msg, event.currentTarget)} aria-label="Copy response" title="Copy response">
+                      {copyStatus?.id === msg.id ? <Check size={15} /> : <Copy size={15} />}
+                    </button>
+                    {msg.turnId && !isTempleMode && <>
+                      {!saved && user?.turnId === msg.turnId && user.sender === "user" &&
+                        <button disabled={locked} aria-label="Regenerate response" title="Regenerate response" onClick={() => regenerate(user)}>
+                          <RotateCcw size={15} />
+                        </button>}
+                      <button aria-label="Helpful" title="Helpful" aria-pressed={msg.feedback === "up"}
+                        disabled={locked} onClick={() => feedback(msg.turnId, "up")}><ThumbsUp size={15} /></button>
+                      <button aria-label="Not helpful" title="Not helpful" aria-pressed={msg.feedback === "down"}
+                        disabled={locked} onClick={() => feedback(msg.turnId, "down")}><ThumbsDown size={15} /></button>
+                    </>}
+                    {copyStatus?.id === msg.id && <span role="status">{copyStatus.label}</span>}
+                  </div>}
+                  {suggestions?.length > 0 && <div className="action-chips">
+                    {suggestions.map(item => <button key={item.prompt} disabled={locked} className="action-chip"
+                      onClick={() => sendMessage(item.prompt)}>{item.label}</button>)}
+                  </div>}
+                </>}
+              </div>
             </div>
           );
         })}
-
-        {typing && (
-          <div className="chat-row bot">
-            <div className="chat-avatar">{isTempleMode ? "🛕" : "✦"}</div>
-            <div className="chat-typing" aria-live="polite">
-              <span className="sr-only">Sarathi is thinking…</span>
-              <span /><span /><span />
-            </div>
-          </div>
-        )}
-
-        <div ref={chatEndRef} />
+        {pending && <div className="chat-row bot">
+          <div className="chat-avatar" aria-hidden="true">✦</div>
+          {pending.text ? <div className="chat-bubble chat-streaming">
+            <MessageFormatter text={pending.text} />
+          </div> : <div className="chat-typing" role="status">
+            <span className="sr-only">Sarathi is thinking…</span><span /><span /><span />
+          </div>}
+        </div>}
+        {failed && <div className="chat-failure" role="alert">
+          <p>{failed.payload.message}</p>
+          <span>{failed.message}</span>
+          <button className="chat-retry-btn" disabled={locked} onClick={() => { focusLatest(); retry(); }}>Retry</button>
+        </div>}
+        {loading && !instance && !isTempleMode && <p role="status">Loading conversation…</p>}
       </div>
 
-      {/* ── FOOTER ── */}
       <div className="chat-footer">
-        <div className="chat-quick-actions-wrap">
-          <button
-            className="chat-quick-toggle"
-            onClick={() => setShowQuickActions((prev) => !prev)}
-            aria-expanded={showQuickActions}
-            aria-label="Toggle quick actions"
-          >
-            <span className="chat-quick-toggle-label">{isTempleMode ? "💬 Quick Questions" : "✨ Quick Actions"}</span>
-            <span className={`chat-quick-toggle-arrow ${showQuickActions ? "open" : ""}`}>▲</span>
-          </button>
-
-          <div
-            className={`chat-suggestions-collapse ${showQuickActions ? "expanded" : "collapsed"}`}
-            aria-hidden={!showQuickActions}
-          >
-            <div className="chat-suggestions">
-              {QUICK_ACTIONS.map((s, i) => (
-
-                <button
-             
-                key={i}
-             
-                className="chat-sug-pill"
-                  onClick={() => {
-                    setShowQuickActions(false);
-                    sendMessage(s);
-                  }}
-                  tabIndex={showQuickActions ? 0 : -1}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
+        {scrolledUp && <button className="chat-latest" onClick={focusLatest} aria-label="Scroll to latest message">
+          <ArrowDown size={17} /></button>}
+        {!asked.size && !failed && !historyError && !loading && <div className="chat-suggestions">
+          {starters.map(action => <button key={action} className="chat-sug-pill" onClick={() => sendMessage(action)}>{action}</button>)}
+        </div>}
         <div className="chat-input-row">
-          <input
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              isTempleMode
-                ? `Ask about ${templeContext.name.length > 22 ? templeContext.name.substring(0, 22) + "…" : templeContext.name}…`
-                : "Ask Sarathi anything…"
-            }
-            disabled={typing}
-            className="chat-input-field"
-            aria-label="Message Sarathi"
-          />
-          <button
-            className="chat-send-btn"
-            onClick={() => sendMessage()}
-            disabled={typing || !input.trim()}
-            aria-label="Send"
-          >
-            ➤
+          <textarea ref={inputRef} rows={1} value={input} maxLength={2000} disabled={!!edit || needsReload}
+            onChange={event => setInput(event.target.value)} aria-label="Message Sarathi"
+            onKeyDown={event => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (window.matchMedia?.("(pointer: coarse)").matches) return;
+              event.preventDefault();
+              sendMessage();
+            }}
+            placeholder={isTempleMode ? "Ask about " + templeContext.name + "…" : "Ask Sarathi anything…"}
+            className="chat-input-field" />
+          <button className="chat-send-btn" onClick={pending ? stop : () => sendMessage()}
+            disabled={!pending && (locked || !input.trim())} aria-label={pending ? "Stop response" : "Send"}>
+            {pending ? <Square size={15} fill="currentColor" /> : <ArrowUp size={21} />}
           </button>
         </div>
       </div>
-    </div>
+    </section>
   );
-};
+}
 
-export default ChatPanel;
+export default function ChatPanel(props) {
+  const temple = props.templeContext;
+  return <ChatThread key={temple?.placeId || temple?.id || temple?.name || "travel"} {...props} />;
+}

@@ -23,6 +23,11 @@ const { research }                         = require("../services/researchServic
 const { resolveTempleIdentity }            = require("../services/research/templeIdentity");
 const { matchesNamedTemple }               = require("../services/templeSearchFilter");
 const { buildTimeline }                    = require("../services/templeTimeline");
+const { makeSuggestions } = require("../services/ChatSuggestionService");
+const { requestSignal, setChatLanguage } = require("../services/ChatRequestContext");
+const { languageFor } = require("../services/ChatLanguageService");
+const { sanitizeGuideReply } = require("../services/ChatReply");
+const chatTransport = require("../services/ChatTransport");
 const { photoProxyUrl }                    = require("../services/placePhotoService");
 
 const GOOGLE_PLACES_KEY = process.env.GOOGLE_PLACES_KEY || process.env.GOOGLE_API_KEY;
@@ -456,14 +461,13 @@ const getNearbyServicePlaces = async (req, res) => {
  * TEMPLE CHAT
  * ══════════════════════════════════════════════════════════════*/
 const templeChat = async (req, res) => {
-  console.log("[CHAT] Incoming:", JSON.stringify({
-    templeName: req.body?.templeName, messageLen: req.body?.message?.length,
-  }));
-
   const { message, placeId } = req.body || {};
-
-  if (!message?.trim())    return res.status(400).json({ error: "message is required" });
-  if (message.length > 1000) return res.status(400).json({ error: "message is too long" });
+  if (typeof message !== "string" || !message.trim() || message.length > 1000) {
+    return res.status(400).json({ error: "Enter a message of 1–1000 characters." });
+  }
+  const output = chatTransport(req, res);
+  const language = languageFor(message, ["hi", "te"].includes(req.body.language) ? req.body.language : "en");
+  setChatLanguage(language);
   let identity;
   try { identity = await resolveTempleIdentity(placeId); }
   catch (error) {
@@ -471,6 +475,10 @@ const templeChat = async (req, res) => {
   }
   const { name: templeName, address, lat, lng, openNow } = identity;
 
+  const send = (payload) => output.send({ ...payload, language, followUps: makeSuggestions({
+    query: message, session: { activePlace: templeName, activePlaceType: "temple", language }, response: payload,
+  }) });
+  if (requestSignal()?.aborted) return;
   const researched = await research(message.trim(), {
     entityName: templeName.trim().slice(0, 200),
     placeId: identity.placeId,
@@ -480,14 +488,14 @@ const templeChat = async (req, res) => {
     requiredFreshness: /timing|hour|fee|ticket|opening|closing|darshan/i.test(message) ? "current" : "historical",
   }).catch(() => null);
 
+  if (requestSignal()?.aborted) return;
   if (researched?.answer && researched.status !== "unavailable") {
-    return res.json({
-      reply: researched.answer.replace(/\*\*/g, "").replace(/\*/g, "").trim(),
-      research: { status: researched.status, sources: researched.sources, missing: researched.missing },
+    const reply = sanitizeGuideReply(researched.answer.replace(/\[SOURCE [^\]]+\]/g, ""));
+    if (reply) return send({
+      reply, research: { status: researched.status, sources: researched.sources, missing: researched.missing },
     });
   }
 
-  console.log(`[CHAT] Fetching Wikipedia for: ${templeName}`);
   const wikiData = await getTempleWikiData(templeName, { address, lat, lng }).catch((err) => {
     console.error("[CHAT] Wikipedia fetch error (non-fatal):", err.message);
     return null;
@@ -508,7 +516,7 @@ const templeChat = async (req, res) => {
     relevantKeys = getSectionForQuestion(sections, message);
     console.log(`[CHAT] Question routed to sections: [${relevantKeys.join(", ")}]`);
   } else {
-    return res.json({
+    return send({
       reply: `I could identify ${templeName} from the selected place, but could not verify temple-specific information for this question. Please check the temple or an official local source for current details.`,
       research: { status: "unavailable", sources: researched?.sources || [], missing: ["Verified temple-specific answer"] },
     });
@@ -518,35 +526,21 @@ const templeChat = async (req, res) => {
     templeName, address, wikiData, sections, relevantKeys, openNow, rating: null, enriched: null, message,
   });
 
-  console.log(`[CHAT] Sending context to Groq — prompt length: ${prompt.length} chars`);
-
-  let reply    = null;
-  let provider = null;
-
+  if (requestSignal()?.aborted) return;
+  let reply;
   try {
-    console.log("[CHAT] Using Groq");
-    reply    = await askGroq(prompt);
-    provider = "groq";
-    console.log("[CHAT] Groq succeeded — reply length:", reply.length);
-  } catch (groqErr) {
-    console.error("[CHAT] Groq failed:", groqErr.message);
-    console.log("[CHAT] Falling back to Gemini");
+    reply = await askGroq(prompt, { chatReply: true, language });
+  } catch (err) {
+    if (requestSignal()?.aborted) return;
+    if (output.started) return output.error(503, "The answer was interrupted. Please try again.");
     try {
-      reply    = await askGemini(prompt);
-      provider = "gemini";
-      console.log("[CHAT] Gemini succeeded — reply length:", reply.length);
-    } catch (geminiErr) {
-      console.error("[CHAT] Gemini also failed:", geminiErr.message);
-      return res.status(503).json({ error: "The AI service is temporarily unavailable. Please try again in a moment." });
+      reply = sanitizeGuideReply(await askGemini(prompt, { signal: requestSignal() }));
+    } catch {
+      return output.error(503, "The temple guide is temporarily unavailable. Please try again.");
     }
   }
-
-  const cleanReply = reply
-    .replace(/\*\*/g, "").replace(/\*/g, "")
-    .replace(/#{1,6}\s/g, "").replace(/^ANSWER:\s*/i, "").trim();
-
-  console.log(`[CHAT] Responding via ${provider}:`, cleanReply.substring(0, 100));
-  return res.json({ reply: cleanReply, research: { status: "partial",
+  if (!reply) return output.error(503, "Could not verify an answer. Please try again.");
+  return send({ reply, research: { status: "partial",
     sources: wikiData?.url ? [{ sourceId: wikiData.url, title: wikiData.title || templeName, url: wikiData.url }] : [],
     missing: ["Answer statements have not been independently cross-checked against a second source"] } });
 };

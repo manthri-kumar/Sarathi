@@ -2,6 +2,8 @@
 
 const axios = require("axios");
 const askGroq = require("./groqService.js");
+const { requestSignal } = require("./ChatRequestContext");
+const { sanitizeGuideReply, propagateChatError, tripContext } = require("./ChatReply");
 const T = require("./TransportService");
 const Train = require("./TrainService");
 const Planner = require("./TripPlannerService");
@@ -198,7 +200,7 @@ Message: "${msg}"`;
       tripType:    p.tripType    || fallback.tripType || "general",
     };
   } catch (e) {
-    console.log("SLOT EXTRACT → regex fallback:", e.message);
+    requestSignal()?.throwIfAborted();
     return { ...fallback, tripType: fallback.tripType || "general" };
   }
 };
@@ -283,42 +285,6 @@ For GENERAL KNOWLEDGE questions (history, culture, festivals, costs, procedures)
 `;
 
 /* ═══════════════════════════════════════════════════════════════
-   sanitizeGuideReply
-═══════════════════════════════════════════════════════════════ */
-const TABLE_SEPARATOR_RE = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/;
-const UNSOURCED_PRICE_RE = /[₹$€£]|\b(?:INR|Rs\.?|USD|EUR|GBP|rupees?|dollars?)\s*\d|\d[\d,.]*\s*(?:rupees?|INR|USD|dollars?|per\s+(?:night|room|person|passenger)|\/(?:night|room|person|passenger))\b|\b(?:prices?|rates?|fares?|tickets?|fees?|costs?|charges?|tariffs?|budget)\b.*(?:\d|free|hundred|thousand)|\d.*\b(?:prices?|rates?|fares?|fees?|costs?|charges?|tariffs?)\b|\b(?:free\s+(?:entry|admission|travel)|(?:entry|admission)\s+(?:is\s+)?free)\b/i;
-
-const sanitizeGuideReply = (text = "") => {
-  if (!text) return text;
-  const cleaned = stripControlTokens(text);
-  const lines = cleaned.split("\n");
-  const out = [];
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed.includes("|")) { out.push(line); continue; }
-    if (TABLE_SEPARATOR_RE.test(trimmed)) continue;
-
-    const cells = trimmed
-      .replace(/^\|/, "")
-      .replace(/\|$/, "")
-      .split("|")
-      .map((c) => c.trim())
-      .filter(Boolean);
-
-    if (cells.length >= 2) {
-      const [label, ...rest] = cells;
-      out.push(`- **${label}:** ${rest.join(" — ")}`);
-    } else if (cells.length === 1) {
-      out.push(`- ${cells[0]}`);
-    }
-  }
-  const withoutPrices = out.filter((line) => !UNSOURCED_PRICE_RE.test(line));
-  if (withoutPrices.length !== out.length) withoutPrices.push("Current prices are unavailable here; check a dated provider quote before booking.");
-  return withoutPrices.join("\n").trim();
-};
-
-/* ═══════════════════════════════════════════════════════════════
    askAI
 ═══════════════════════════════════════════════════════════════ */
 const askAI = async (raw, contextCity) => {
@@ -333,10 +299,10 @@ User question: "${raw}"
 
 Respond in clean Markdown following the rules above. Keep the answer concise but complete.`;
 
-    const text = await askGroq(prompt, { maxTokens: 500, temperature: 0.4 });
-    return sanitizeGuideReply(text) || "I can help with travel questions — could you rephrase that?";
+    const text = await askGroq(prompt, { maxTokens: 500, temperature: 0.4, chatReply: true });
+    return text || "I can help with travel questions — could you rephrase that?";
   } catch (e) {
-    console.log("askAI failed:", e.message);
+    propagateChatError(e);
     return "I can help with travel questions — could you rephrase that?";
   }
 };
@@ -349,7 +315,7 @@ const getFoodFromAI = async (city) => {
     if (Array.isArray(p)) return p;
     return p?.dishes || [];
   } catch (e) {
-    console.log("getFoodFromAI failed:", e.message);
+    requestSignal()?.throwIfAborted();
     return [];
   }
 };
@@ -403,7 +369,7 @@ Two sentences maximum on significance and presiding deity.
 3–5 bullet points covering founding, dynasty, renovations, and legends.
 
 ## Timings
-🕒 Bold-label bullets for each darshan slot, e.g. "- **Morning:** 6:00 AM – 12:00 PM". No table.
+Advise checking the temple's published schedule. Never invent darshan slots.
 
 ## Rituals & Darshan
 Numbered list of key steps.
@@ -514,20 +480,17 @@ Respond ONLY in valid Markdown. No HTML. No filler sentences. No tables.`,
 /* ═══════════════════════════════════════════════════════════════
    askTravelGuide
 ═══════════════════════════════════════════════════════════════ */
-const askTravelGuide = async (topic, raw, city) => {
+const askTravelGuide = async (topic, raw, city, session = {}) => {
   const buildPrompt = GUIDE_PROMPTS[topic] || GUIDE_PROMPTS.knowledge;
-  console.log(`[askTravelGuide] topic="${topic}" city="${city}" prompt_key="${
-    GUIDE_PROMPTS[topic] ? topic : "knowledge (fallback)"
-  }"`);
   try {
     const text = await askGroq(
-      buildPrompt(raw, city),
-      { maxTokens: 800, temperature: 0.45 }
+      buildPrompt(raw, city) + "\n" + tripContext(session),
+      { maxTokens: 800, temperature: 0.45, chatReply: true, language: session.language }
     );
-    return sanitizeGuideReply(text)
+    return text
       || "I couldn't put that together right now — please try rephrasing.";
   } catch (e) {
-    console.log(`[askTravelGuide] topic=${topic} failed:`, e.message);
+    propagateChatError(e);
     return "I couldn't put that together right now — please try rephrasing.";
   }
 };
@@ -558,7 +521,7 @@ const fetchWeather = async (lat, lng, cityName) => {
       `&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset` +
       `&timezone=auto&forecast_days=1`;
 
-    const { data } = await axios.get(url, { timeout: 8000 });
+    const { data } = await axios.get(url, { timeout: 8000, signal: requestSignal() });
     const c = data.current;
     const d = data.daily;
 
@@ -606,7 +569,7 @@ const fetchWeather = async (lat, lng, cityName) => {
 
     return { reply: lines.join("\n") };
   } catch (err) {
-    console.error("[fetchWeather] failed:", err.message);
+    requestSignal()?.throwIfAborted();
     return {
       reply: `⚠️ Couldn't fetch live weather for **${cityName || "your location"}**. Please check a weather app.`,
     };
@@ -671,7 +634,6 @@ const extractNamedPlaceQuery = (raw = "") => extractNearMeSubject(raw);
 
 const detectIntent = (msg = "") => {
   const m = normalizeQuery(msg);
-  console.log(`[detectIntent] normalized: "${m}"`);
 
   // 0. Greeting / closing — checked FIRST, before anything else,
   // so "hi" can never be misrouted into trip/nearby/guide/general
@@ -810,7 +772,6 @@ const extractPlaceFromQuery = (msg = "") => {
     const words     = candidate.split(/\s+/);
     const isValid = words.every((w) => !NOT_A_CITY.has(w.toLowerCase()));
     if (isValid && candidate.length > 2) {
-      console.log(`[extractPlace] "in" → "${candidate}"`);
       return clean(candidate);
     }
   }
@@ -820,7 +781,6 @@ const extractPlaceFromQuery = (msg = "") => {
     const candidate = atMatch[1].trim();
     const words     = candidate.split(/\s+/);
     if (words.every((w) => !NOT_A_CITY.has(w.toLowerCase())) && candidate.length > 2) {
-      console.log(`[extractPlace] "at" → "${candidate}"`);
       return clean(candidate);
     }
   }
@@ -830,7 +790,6 @@ const extractPlaceFromQuery = (msg = "") => {
     const candidate = nearMatch[1].trim();
     const words     = candidate.split(/\s+/);
     if (words.every((w) => !NOT_A_CITY.has(w.toLowerCase())) && candidate.length > 2) {
-      console.log(`[extractPlace] "near/around" → "${candidate}"`);
       return clean(candidate);
     }
   }
@@ -840,7 +799,6 @@ const extractPlaceFromQuery = (msg = "") => {
     const candidate = toMatch[1].trim();
     const words     = candidate.split(/\s+/);
     if (words.every((w) => !NOT_A_CITY.has(w.toLowerCase())) && candidate.length > 2) {
-      console.log(`[extractPlace] "to" → "${candidate}"`);
       return clean(candidate);
     }
   }
@@ -850,12 +808,10 @@ const extractPlaceFromQuery = (msg = "") => {
     const candidate = aboutMatch[1].trim();
     const words     = candidate.split(/\s+/);
     if (words.every((w) => !NOT_A_CITY.has(w.toLowerCase())) && candidate.length > 2) {
-      console.log(`[extractPlace] "about" → "${candidate}"`);
       return clean(candidate);
     }
   }
 
-  console.log(`[extractPlace] No city found in: "${m}"`);
   return null;
 };
 
@@ -935,7 +891,7 @@ const nearbySearchPlaces = async (lat, lng, keyword, radiusMetres, googleType = 
 
   const res = await axios.get(
     "https://maps.googleapis.com/maps/api/place/nearbysearch/json",
-    { params }
+    { params, timeout: 8000, signal: requestSignal() }
   );
   const origin = { lat: parseFloat(lat), lng: parseFloat(lng) };
   return (res.data.results || []).map((p) => mapNearbyPlace(p, origin));
@@ -944,7 +900,8 @@ const nearbySearchPlaces = async (lat, lng, keyword, radiusMetres, googleType = 
 const textSearchPlaces = async (keyword, city, origin = null) => {
   const res = await axios.get(
     "https://maps.googleapis.com/maps/api/place/textsearch/json",
-    { params: { query: `${keyword} near ${city}`, key: process.env.GOOGLE_API_KEY } }
+    { params: { query: `${keyword} near ${city}`, key: process.env.GOOGLE_API_KEY },
+      timeout: 8000, signal: requestSignal() }
   );
   return (res.data.results || []).map((p) => mapNearbyPlace(p, origin));
 };
@@ -959,16 +916,14 @@ const searchNamedPlaceNearby = async (name, lat, lng, city) => {
     } else if (city) {
       params.query = `${name} near ${city}`;
     }
-    console.log(`[NEARBY DEBUG] named-place search query="${params.query}" biasedToGPS=${!!origin}`);
     const res = await axios.get(
       "https://maps.googleapis.com/maps/api/place/textsearch/json",
-      { params }
+      { params, timeout: 8000, signal: requestSignal() }
     );
     const results = (res.data.results || []).map((p) => mapNearbyPlace(p, origin));
-    console.log(`[NEARBY DEBUG] named-place rawResults=${results.length}`);
     return dedupeAndSortPlaces(results, "distance").slice(0, 5);
   } catch (e) {
-    console.log("searchNamedPlaceNearby failed:", e.message);
+    requestSignal()?.throwIfAborted();
     return [];
   }
 };
@@ -1005,15 +960,10 @@ const fetchNearby = async (lat, lng, keyword, city, radiusMetres = 1000, opts = 
   const googleType = KEYWORD_TO_GOOGLE_TYPE[keyword] || null;
   const allowTypes = googleType ? CATEGORY_ALLOW_TYPES[googleType] : null;
 
-  console.log(
-    `[NEARBY DEBUG] keyword="${keyword}" googleType="${googleType || "n/a"}" ` +
-    `lat=${lat} lng=${lng} city="${city}" requestedRadius=${radiusMetres} explicit=${explicitRadius}`
-  );
 
   try {
     if (!origin) {
       if (!city || !city.trim()) return { results: [], radiusUsed: null, expanded: false };
-      console.log(`[NEARBY DEBUG] no GPS available — falling back to city textsearch for "${city}"`);
       const topUp = await textSearchPlaces(keyword, city, null);
       const filtered = allowTypes
         ? topUp.filter((p) => (p.types || []).some((t) => allowTypes.includes(t)))
@@ -1029,22 +979,13 @@ const fetchNearby = async (lat, lng, keyword, city, radiusMetres = 1000, opts = 
 
     for (const stepMetres of ladder) {
       const raw = await nearbySearchPlaces(origin.lat, origin.lng, keyword, stepMetres, googleType);
-      console.log(`[NEARBY DEBUG] radius=${stepMetres}m rawResults=${raw.length}`);
-      raw.forEach((p) =>
-        console.log(`[NEARBY PLACE] name="${p.name}" distance=${p.distanceText} types=${(p.types || []).join(",")}`)
-      );
 
       const withinRadius = raw.filter((p) => p.distanceKm != null && p.distanceKm <= stepMetres / 1000);
       const typeFiltered = allowTypes
         ? withinRadius.filter((p) => (p.types || []).some((t) => allowTypes.includes(t)))
         : withinRadius;
 
-      const droppedByType = withinRadius.filter((p) => !typeFiltered.includes(p));
-      droppedByType.forEach((p) =>
-        console.log(`[NEARBY DEBUG] FILTERED OUT: "${p.name}" reason=type-mismatch types=${(p.types || []).join(",")}`)
-      );
 
-      console.log(`[NEARBY DEBUG] withinRadius=${withinRadius.length} typeFiltered=${typeFiltered.length}`);
 
       finalResults = typeFiltered;
       radiusUsed = stepMetres;
@@ -1053,7 +994,6 @@ const fetchNearby = async (lat, lng, keyword, city, radiusMetres = 1000, opts = 
     }
 
     const sorted = dedupeAndSortPlaces(finalResults, sortBy);
-    console.log(`[NEARBY DEBUG] sortedBy=${sortBy} finalResults=${sorted.length} radiusUsed=${radiusUsed}`);
 
     return {
       results: sorted.slice(0, 10),
@@ -1061,7 +1001,7 @@ const fetchNearby = async (lat, lng, keyword, city, radiusMetres = 1000, opts = 
       expanded: !explicitRadius && radiusUsed !== ladder[0],
     };
   } catch (e) {
-    console.log("[NEARBY DEBUG] fetchNearby failed:", e.message);
+    requestSignal()?.throwIfAborted();
     return { results: [], radiusUsed: radiusMetres, expanded: false };
   }
 };
