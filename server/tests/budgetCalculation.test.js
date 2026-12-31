@@ -14,11 +14,11 @@ test("calculates group and per-person totals without treating unavailable values
       { category: "food", label: "Meals", amount: 100, quantity: 3, classification: "estimated" },
     ],
   });
-  assert.equal(result.groupTotal, 600);
-  assert.equal(result.perPersonTotal, 200);
-  assert.equal(result.unavailableCount, 1);
+  assert.equal(result.groupTotal, 300);
+  assert.equal(result.perPersonTotal, 100);
+  assert.equal(result.unavailableCount, 2);
   assert.equal(result.budgetStatus, "partial");
-  assert.equal(result.remaining, 400);
+  assert.equal(result.remaining, 700);
 });
 
 test("normalizes expense classifications and quantities deterministically", () => {
@@ -30,7 +30,7 @@ test("normalizes expense classifications and quantities deterministically", () =
 
 test("does not add different currencies into an INR budget", () => {
   const result = calculateBudgetPlan({ budget: 500, currency: "INR", expenses: [
-    { category: "food", amount: 100, currency: "INR" },
+    { category: "food", amount: 100, currency: "INR", classification: "published" },
     { category: "transport", amount: 50, currency: "USD" },
   ] });
   assert.equal(result.knownTotal, 100);
@@ -39,35 +39,38 @@ test("does not add different currencies into an INR budget", () => {
   assert.match(result.assumptions.join(" "), /currencies/);
 });
 
-test("chat budget uses the same room-night and round-trip units", () => {
-  const trip = { days: 2, travellers: 3, hotelType: "budget", budget: 10_000, transportDetails: { fare: 500 } };
-  const estimate = Budget.calcCosts(trip);
-  assert.equal(estimate.hotelCost, 2400);
-  assert.equal(estimate.transportCost, 3000);
-  assert.equal(estimate.localTransportCost, 600);
-  assert.equal(estimate.contingencyCost, 990);
-  assert.equal(estimate.totalCost, 10890);
-  assert.equal(estimate.perPersonCost, 3630);
-  assert.equal(estimate.budgetStatus, "exceeded");
+const Planner = require("../services/TripPlannerService");
+const Train = require("../services/TrainService");
+const Transport = require("../services/TransportService");
+const trip = { source: "Kochi", destination: "Alappuzha", days: 2, travellers: 3, hotelType: "budget",
+  budget: 10000, transport: "train", transportDetails: { type: "train", klass: "3AC", fare: 500, source: "Estimated" } };
+
+test("chat never treats legacy fares or route distance as an offer", async () => {
+  const { summary } = await Planner.buildSummaryWithPricing({ ...trip, distanceKm: 200 });
+  assert.equal(summary.transportDetails.klass, "3AC");
+  assert.equal(summary.transportDetails.fare, undefined);
+  assert.equal(summary.pricing.completeTotal, null);
+  assert.equal(summary.pricing.budgetStatus, "incomplete");
+  assert.equal(summary.costs, undefined);
 });
 
-test("car cost is per vehicle and alternatives are calculated, not claimed", () => {
-  const { estimateTripBudget } = require("../services/budget/BudgetCalculationService");
-  const two = estimateTripBudget({ days: 3, travellers: 2, budget: 8000, transport: "car", hotelType: "standard" });
-  const four = estimateTripBudget({ days: 3, travellers: 4, budget: 8000, transport: "car", hotelType: "standard" });
-  assert.equal(two.transportCost, four.transportCost);
-  assert.equal(four.rooms, 2);
-  assert.equal(four.totalCost, four.transportCost + four.hotelCost + four.foodCost + four.activitiesCost + four.localTransportCost + four.parkingCost + four.contingencyCost);
-  assert.ok(four.alternatives.every((option) => option.estimatedTotal < four.totalCost));
-  assert.equal(four.budgetStatus, "exceeded");
+test("date-less chats do not search and dated searches pass the correct train and journey scope", async () => {
+  let requested;
+  const search = async (request) => { requested = request; return { selectedQuotes: [] }; };
+  await Budget.pricingForTrip(trip, search);
+  assert.equal(requested, undefined);
+  await Budget.pricingForTrip({ ...trip, startDate: "2031-01-05", endDate: "2031-01-06", roundTrip: false,
+    transportDetails: Train.trainSelection("SL on train 12623") }, search);
+  assert.deepEqual(requested, { origin: "Kochi", destination: "Alappuzha", travellers: 3, budget: 10000,
+    hotelType: "budget", transport: "train", transportClass: "SL", trainNumber: "12623",
+    startDate: "2031-01-05", endDate: "2031-01-06", roundTrip: false });
 });
 
-test("route distance changes the allowance and daily total remains reconciled", () => {
-  const { estimateTripBudget } = require("../services/budget/BudgetCalculationService");
-  const near = estimateTripBudget({ days: 2, travellers: 2, transport: "bus", hotelType: "budget", distanceKm: 100 });
-  const far = estimateTripBudget({ days: 2, travellers: 2, transport: "bus", hotelType: "budget", distanceKm: 500 });
-  assert.equal(near.oneWayFare, 200);
-  assert.equal(near.transportCost, 800);
-  assert.ok(far.transportCost > near.transportCost);
-  assert.equal(near.perDayCost, Math.round(near.totalCost / 2));
+test("travel class menus collect preferences without manufacturing fares", () => {
+  assert.equal(Train.trainSelection("2AC").klass, "2AC");
+  assert.equal(Train.trainSelection("1 AC").klass, "1AC");
+  for (const menu of [Train.trainClassMenu, Transport.busMenu, Transport.flightMenu]) {
+    assert.doesNotMatch(menu(100), /₹|INR|estimated/i);
+    assert.equal(menu(100), menu(1500));
+  }
 });

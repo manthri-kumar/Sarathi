@@ -16,6 +16,7 @@ describe("buildTripPayload", () => {
       travellers: 2,
       startDate: "2026-12-12",
       endDate: "2026-12-14",
+      budget: null,
       itinerary,
     });
   });
@@ -28,7 +29,16 @@ describe("buildTripPayload", () => {
       travellers: 1,
       startDate: null,
       endDate: null,
+      budget: null,
       itinerary: null,
+    });
+  });
+
+  test("uses the searched destination when provider places omit a city", () => {
+    expect(buildTripPayload({ destination: " Hampi ", places: [{ name: "Stone Chariot" }], budget: 15000 })).toMatchObject({
+      name: "Hampi",
+      destination: "Hampi",
+      budget: 15000,
     });
   });
 });

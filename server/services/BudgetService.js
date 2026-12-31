@@ -1,22 +1,28 @@
-const { estimateTripBudget } = require("./budget/BudgetCalculationService");
+"use strict";
 
-const HOTEL_RATES = { none: 0, budget: 1200, standard: 2500, luxury: 6000 };
-const FOOD_PER_PERSON = { none: 400, budget: 400, standard: 650, luxury: 1000 };
+const { searchTravelPrices, summarizePricing } = require("./pricing/TravelPricingService");
+const { CLASS_CODES } = require("./TrainService");
+const { tripDates } = require("./TripInputService");
 
-const calcCosts = (trip) => {
-  const estimate = estimateTripBudget(trip);
-  return {
-    ...estimate,
-    roomsNeeded: estimate.rooms,
-    transportPerPerson: ["car", "bike"].includes(estimate.transport) ? null : Number(trip.transportDetails?.fare) || null,
-    hotelRate: HOTEL_RATES[estimate.hotelType],
-    foodRate: FOOD_PER_PERSON[estimate.hotelType],
-  };
-};
+// Keep legacy session fares and previously saved quotes out of new searches.
+function transportPreferences(trip) {
+  const { type, option, klass, trainNumber } = trip.transportDetails || {};
+  return { type, option, klass, trainNumber };
+}
 
-const isExceeded = (trip) => {
-  const c = calcCosts(trip);
-  return trip.budget != null && c.totalCost > trip.budget;
-};
+async function pricingForTrip(trip, search = searchTravelPrices) {
+  const { source, destination, startDate, endDate, travellers, transport, budget, hotelType, roundTrip } = trip;
+  if (!source || !destination || !startDate || !endDate || !travellers || !transport ||
+      tripDates(startDate, trip.days)?.endDate !== endDate) {
+    return summarizePricing({ budget });
+  }
+  const { option, klass, trainNumber } = transportPreferences(trip);
+  return search({
+    origin: source, destination, startDate, endDate, travellers, transport, budget, hotelType,
+    roundTrip: roundTrip !== false,
+    transportClass: transport === "train" ? CLASS_CODES[klass] : option,
+    ...(transport === "train" && trainNumber && { trainNumber }),
+  });
+}
 
-module.exports = { calcCosts, isExceeded, HOTEL_RATES, FOOD_PER_PERSON };
+module.exports = { transportPreferences, pricingForTrip };

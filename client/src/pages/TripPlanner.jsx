@@ -3,7 +3,6 @@ import "./TripPlanner.css";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
 import { API_URL } from "../config";
-import { applyTripAlternative } from "../services/tripPlannerForm";
 export default function TripPlanner() {
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -30,6 +29,22 @@ export default function TripPlanner() {
       setLoading(true);
       setError("");
 
+      const days = Number(nextForm.days);
+      const travellers = Number(nextForm.travellers);
+      const budget = Number(nextForm.budget);
+      if (!nextForm.destination.trim() || !Number.isInteger(days) || days < 1 || days > 14 ||
+        !Number.isInteger(travellers) || travellers < 1 || travellers > 50 ||
+        nextForm.budget === "" || !Number.isFinite(budget) || budget < 0) {
+        throw new Error("Enter a destination, 1–14 days, 1–50 travellers and a non-negative budget.");
+      }
+      if (nextForm.startDate || nextForm.endDate) {
+        const start = Date.parse(`${nextForm.startDate}T00:00:00Z`);
+        const end = Date.parse(`${nextForm.endDate}T00:00:00Z`);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || Math.round((end - start) / 86400000) + 1 !== days) {
+          throw new Error("Start and end dates must cover the selected number of days.");
+        }
+      }
+
      const res = await fetch(
   `${API_URL}/api/trip-planner/generate`,
   {
@@ -44,19 +59,23 @@ export default function TripPlanner() {
 
       if (!res.ok) {
         const failure = await res.json().catch(() => null);
-        throw new Error(failure?.message || `Trip planner request failed with status ${res.status}`);
+        throw new Error(failure?.message || failure?.error || `Trip planner request failed with status ${res.status}`);
       }
 
       const data = await res.json();
       let research = null;
       const token = localStorage.getItem("token");
       if (token) {
-        const researchRes = await fetch(`${API_URL}/api/trip-planner/research`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify(nextForm),
-        });
-        if (researchRes.ok) research = await researchRes.json();
+        try {
+          const researchRes = await fetch(`${API_URL}/api/trip-planner/research`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify(nextForm),
+          });
+          if (researchRes.ok) research = await researchRes.json();
+        } catch {
+          // Research adds context, but the completed cost estimate must remain usable.
+        }
       }
       setResult({ ...data, research });
     } catch (err) {
@@ -233,68 +252,20 @@ export default function TripPlanner() {
         </div>
       )}
 
-      {result?.budget && (
-        <div className="budget-card">
-
-          <h2>Estimated Budget</h2>
-          <p>These are planning allowances, not live fares or hotel quotes.</p>
-
-          <div className="budget-row">
-            <span>Hotel</span>
-            <span>
-              ₹{result.budget.hotel?.toLocaleString()}
-            </span>
-          </div>
-
-          <div className="budget-row">
-            <span>Food</span>
-            <span>
-              ₹{result.budget.food?.toLocaleString()}
-            </span>
-          </div>
-
-          <div className="budget-row">
-            <span>Transport ({form.transport})</span>
-            <span>
-              ₹{result.budget.transport?.toLocaleString()}
-            </span>
-          </div>
-
-          <div className="budget-row">
-            <span>🎟 Activities</span>
-            <span>
-              ₹{result.budget.activities?.toLocaleString()}
-            </span>
-          </div>
-          <div className="budget-row"><span>Local transport</span><span>₹{result.budget.localTransport?.toLocaleString()}</span></div>
-          <div className="budget-row"><span>Parking allowance</span><span>₹{result.budget.parking?.toLocaleString()}</span></div>
-          <div className="budget-row"><span>Contingency</span><span>₹{result.budget.contingency?.toLocaleString()}</span></div>
-
-          <div className="budget-total">
-            <span>Total Cost</span>
-            <span>
-              ₹{result.budget.used?.toLocaleString()}
-            </span>
-          </div>
-          <p>Per traveller: ₹{result.budget.perPerson?.toLocaleString()} · Per day: ₹{result.budget.perDay?.toLocaleString()} · Planning range: ₹{result.budget.range?.low?.toLocaleString()}–₹{result.budget.range?.high?.toLocaleString()}</p>
-          {result.budget.route && <p>Origin to destination: {result.budget.route.distanceKm} km ({result.budget.route.estimated ? "approximate road distance" : "provider route distance"}).</p>}
-
-          <div className="budget-total" role="status">
-            <span>{result.budget.remaining < 0 ? "Over budget by" : "Estimated remaining"}</span>
-            <span>
-              ₹{Math.abs(result.budget.remaining)?.toLocaleString()}
-            </span>
-          </div>
-          {result.budget.remaining < 0 && <p>The current estimate exceeds your budget. These alternatives recalculate the trip:</p>}
-          {result.budget.alternatives?.length > 0 && <div>{result.budget.alternatives.map((option) => <button key={option.label} type="button" onClick={() => {
-            const next = applyTripAlternative(form, option.changes);
-            setForm(next);
-            generateTrip(next);
-          }}>{option.label}: about ₹{option.estimatedTotal.toLocaleString()} {option.withinBudget ? "(estimated within budget)" : "(still over budget)"}</button>)}</div>}
-          {result.budget.assumptions?.length > 0 && <ul>{result.budget.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>}
-
-        </div>
-      )}
+      {result?.pricing && <div className="budget-card" aria-live="polite">
+        <h2>Available travel prices</h2>
+        <p>{result.pricing.quotes?.length ? "Source-backed prices retrieved for this search. Recheck availability and total payable price before booking." : "No live booking prices are available for this search yet."}</p>
+        {result.pricing.selectedQuotes?.map((quote) => <div className="budget-row" key={`${quote.provider}-${quote.category}`}>
+          <span>{quote.label} · {quote.provider} · {quote.classification}</span>
+          <span>₹{quote.total.toLocaleString()} incl. ₹{quote.taxes.toLocaleString()} tax</span>
+          <small>Updated {new Date(quote.retrievedAt).toLocaleString()}</small>
+          <a href={quote.sourceUrl} target="_blank" rel="noreferrer">Provider source</a>
+          {quote.bookingUrl && <a href={quote.bookingUrl} target="_blank" rel="noreferrer">Check booking</a>}
+        </div>)}
+        {result.pricing.quotedSubtotal > 0 && <p>Quoted subtotal: ₹{result.pricing.quotedSubtotal.toLocaleString()}</p>}
+        {result.pricing.missing?.length > 0 && <p role="status">Missing prices: {result.pricing.missing.join(", ")}. This trip cannot be called within budget.</p>}
+        {result.pricing.completeTotal != null && <p>Complete quoted total: ₹{result.pricing.completeTotal.toLocaleString()} · {result.pricing.budgetStatus === "within" ? "Within budget at retrieval time" : "Over budget"}</p>}
+      </div>}
 
       {result?.research && (
         <div className="budget-card research-summary" aria-live="polite">

@@ -6,9 +6,8 @@ const Train =
 const RailRadar =
   require("./RailRadarClient");
 
-const {
-  nextOperatingDate,
-} = require("./journeyDate");
+const { tripDates } = require("../TripInputService");
+const { getTrainFare } = require("./FareSourceService");
 
 
 /* ================================================================
@@ -234,23 +233,9 @@ async function fareForTrainClass(
   train,
   sourceCode,
   destCode,
-  classCode
+  classCode,
+  journeyDate
 ) {
-
-  /*
-   * RailRadar requires a journeyDate.
-   *
-   * Sarathi intentionally does NOT ask the user for one.
-   *
-   * Therefore we select the next operating date internally.
-   */
-
-  const journeyDate =
-    nextOperatingDate(
-      train.runDays
-    );
-
-
   const result =
     await RailRadar.trainFare({
       trainNumber:
@@ -325,19 +310,19 @@ async function fareForTrainClass(
  * MAIN FARE BOARD
  * ================================================================ */
 
-async function getFareBoard({
-  fromCity,
-  toCity,
-}) {
+async function getFareBoard({ fromCity, toCity, journeyDate, classCode: requestedClass }) {
+  if (!RailRadar.isDemoEnabled()) {
+    return { success: false, reason: "UNAVAILABLE", message: "Rail references are unavailable." };
+  }
+  if (!tripDates(journeyDate, 1) || !CLASS_ORDER.includes(requestedClass)) {
+    return { success: false, reason: "MISSING_DETAILS", message: "Please specify a travel date and a train class." };
+  }
 
   /*
    * Resolve cities into railway station codes.
    */
 
-  const fromCodes =
-    Train.resolveStationCodes(
-      fromCity
-    );
+  const fromCodes = Train.resolveStationCodes(fromCity);
 
   const toCodes =
     Train.resolveStationCodes(
@@ -376,6 +361,10 @@ async function getFareBoard({
    * FIND TRAINS
    * -------------------------------------------------------------- */
 
+  // Keep this optional diagnostic to one unambiguous station pair.
+  if (fromCodes.length !== 1 || toCodes.length !== 1) {
+    return { success: false, reason: "AMBIGUOUS_STATIONS", message: "Choose unambiguous railway stations." };
+  }
   let allTrains = [];
 
 
@@ -460,9 +449,7 @@ async function getFareBoard({
    * -------------------------------------------------------------- */
 
   const sampled =
-    sampleTrains(
-      allTrains
-    );
+    sampleTrains(allTrains).slice(0, 3);
 
 
   const grouped = {};
@@ -482,7 +469,7 @@ async function getFareBoard({
 
         await Promise.all(
 
-          CLASS_ORDER.map(
+          [requestedClass].map(
             async (
               classCode
             ) => {
@@ -494,7 +481,8 @@ async function getFareBoard({
                     train,
                     train.fromCode,
                     train.toCode,
-                    classCode
+                    classCode,
+                    journeyDate
                   );
 
 
@@ -712,7 +700,7 @@ async function getFareBoard({
       ),
 
     disclaimer:
-      "Indicative fares from real train fare data. Actual fare can vary by journey date, quota, train and applicable charges.",
+      `RailRadar reference for ${journeyDate}. Unverified third-party data. Confirm the fare and available seats with IRCTC.`,
   };
 }
 
@@ -976,143 +964,11 @@ function formatClassDrillDown(
 }
 
 
-/* ================================================================
- * BACKWARD COMPATIBLE SEARCH
- *
- * Existing itinerary planner can continue using this.
- *
- * The standalone fare board does NOT use the estimated fallback.
- * ================================================================ */
-
-const search = async ({
-  sourceStation,
-  destinationStation,
-  fromCity,
-  toCity,
-  classCode,
-  distanceKm,
-}) => {
-
-  try {
-
-    const board =
-      await getFareBoard({
-        fromCity,
-        toCity,
-      });
-
-
-    if (
-      board.success
-    ) {
-
-      for (
-        const category of
-        board.categories
-      ) {
-
-        const match =
-          category.classes.find(
-            (cls) =>
-              cls.code ===
-              classCode
-          );
-
-
-        if (!match) {
-          continue;
-        }
-
-
-        const cheapest =
-          match.trains[0];
-
-
-        return {
-
-          success: true,
-
-          source:
-            "Live",
-
-          provider:
-            "railradar",
-
-          trainNumber:
-            cheapest.trainNumber,
-
-          trainName:
-            cheapest.trainName,
-
-          sourceStation:
-            cheapest.source,
-
-          destinationStation:
-            cheapest.destination,
-
-          classCode,
-
-          fare:
-            cheapest.fare,
-
-          breakdown:
-            cheapest.breakdown,
-
-          lastUpdated:
-            new Date().toISOString(),
-        };
-      }
-    }
-
-  } catch (error) {
-
-    console.log(
-      "[TrainFareService] search() live lookup failed, falling back:",
-      error.message
-    );
-  }
-
-
-  /*
-   * Existing planner fallback.
-   */
-
-  return {
-
-    success: true,
-
-    source:
-      "Estimated",
-
-    provider:
-      null,
-
-    trainNumber:
-      null,
-
-    trainName:
-      null,
-
-    sourceStation,
-
-    destinationStation,
-
-    classCode,
-
-    fare:
-      Train.trainFareEstimate(
-        classCode,
-        distanceKm
-      ),
-
-    breakdown:
-      null,
-
-    lastUpdated:
-      null,
-  };
-};
-
+// The optional demo board is never a source of bookable prices.
+async function search(input = {}) {
+  const result = await getTrainFare({ ...input, origin: input.origin || input.fromCity, destination: input.destination || input.toCity });
+  return { success: result.amount != null, fare: result.amount, ...result };
+}
 
 /* ================================================================
  * EXPORTS

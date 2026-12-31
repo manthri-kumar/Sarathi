@@ -105,6 +105,29 @@
   margin: 8px 0;
 }
 
+.trip-details-toggle {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: #8ce8b0;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px 0;
+}
+
+.trip-details {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #285243;
+  border-radius: 12px;
+  background: #0d201b;
+  color: #e1f3e7;
+}
+
+.trip-details h4 { margin: 12px 0 4px; }
+.trip-details ul { padding-left: 20px; margin: 6px 0; }
+.trip-details li { margin: 5px 0; }
+
 /* STATUS */
 .status {
   display: inline-block;

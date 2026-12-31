@@ -11,7 +11,7 @@ const { photoProxyUrl } = require("./placePhotoService");
 const ACTIVE = new Set([
   "source", "travellers", "days", "budget", "destination",
   "transport", "train_class", "car_fuel", "car_mileage", "bus_type", "flight_class",
-  "hotel", "summary",
+  "hotel", "dates", "summary",
 ]);
 
 const QUESTION = {
@@ -23,6 +23,7 @@ const QUESTION = {
   transport:   "How would you like to travel?\n1️⃣ Train  2️⃣ Car  3️⃣ Bus  4️⃣ Flight",
   car_fuel:    "⛽ What fuel does your car use?\n1️⃣ Petrol  2️⃣ Diesel  3️⃣ CNG  4️⃣ EV",
   car_mileage: "🚗 What's your car's mileage? (e.g. 18 for 18 km/l)",
+  dates:       "What is your start date (YYYY-MM-DD)? I'll use your trip length to calculate the end date. Type 'skip' to plan without prices.",
   hotel:       "🏨 What kind of stay are you after?\n1️⃣ Budget  2️⃣ Standard  3️⃣ Luxury\n\nOr type 'no' if you don't need a hotel.",
 };
 
@@ -165,7 +166,7 @@ const regexExtract = (msg = "") => {
   const days = m.match(/(\d+)\s*day/);
   if (days) out.days = parseInt(days[1]);
   if (m.includes("weekend")) out.days = out.days || 2;
-  const budget = m.match(/(?:under|budget|₹|rs\.?|inr)\s*₹?\s*(\d+)\s*(k)?/);
+  const budget = m.replace(/,(?=\d)/g, "").match(/(?:under|budget(?:\s+(?:of|is))?|₹|rs\.?|inr)\s*₹?\s*(\d+)\s*(k)?\b/);
   if (budget) out.budget = parseInt(budget[1]) * (budget[2] ? 1000 : 1);
   const ppl = m.match(/(\d+)\s*(?:people|person|persons|traveller|traveler|member|adult)/);
   if (ppl) out.travellers = parseInt(ppl[1]);
@@ -191,9 +192,9 @@ Message: "${msg}"`;
     return {
       destination: p.destination || fallback.destination,
       source:      p.source      || fallback.source,
-      budget:      p.budget      || fallback.budget,
-      days:        p.days        || fallback.days,
-      travellers:  p.travellers  || fallback.travellers,
+      budget:      fallback.budget, // Only an explicit user amount may set the spending limit.
+      days:        fallback.days ?? p.days,
+      travellers:  fallback.travellers ?? p.travellers,
       tripType:    p.tripType    || fallback.tripType || "general",
     };
   } catch (e) {
@@ -215,9 +216,10 @@ const FORMATTING_RULES = `
 - Organise information under ## Markdown headings whenever the response covers multiple topics.
 - Use bullet points ( - ) for lists of facts, options, features, or recommendations.
 - Use numbered lists ( 1. 2. 3. ) for sequences, steps, itineraries, rituals, or procedures.
-- Use **bold** for all prices, timings, names, dates, and key facts.
+- Use **bold** for timings, names, dates, and key facts.
+- Do not generate fares, room rates, ticket prices, menu prices, budget totals, or numeric price ranges. Only the pricing service can supply monetary amounts.
 - For comparisons (hotels, transport options, packages, destinations), use bullet points with
-  a bold label per line, e.g. "- **Budget:** ₹800–₹1,200 — solo travelers and backpackers".
+  a bold label per line, e.g. "- **Budget stay:** Compare current room offers and taxes".
   NEVER use a Markdown table (no "|" pipe characters, no "|---|" separator rows).
 - End every travel-related response with a travel tip formatted as:
   💡 **Travel Tip:** [one concise, useful tip]
@@ -261,7 +263,7 @@ For FOOD / CUISINE questions:
 
 For HOTEL / STAY / HOUSEBOAT questions:
 ## Overview
-## Pricing
+## How to Check Prices
 ## What's Included
 ## Best Time to Book
 ## Booking Tips
@@ -270,7 +272,7 @@ For HOTEL / STAY / HOUSEBOAT questions:
 For TRANSPORT / ROUTE questions:
 ## How to Reach
 ## Transport Options  [bullet list with bold labels, NOT a table]
-## Estimated Cost
+## How to Check Fares
 ## Travel Tips
 
 For GENERAL KNOWLEDGE questions (history, culture, festivals, costs, procedures):
@@ -284,6 +286,7 @@ For GENERAL KNOWLEDGE questions (history, culture, festivals, costs, procedures)
    sanitizeGuideReply
 ═══════════════════════════════════════════════════════════════ */
 const TABLE_SEPARATOR_RE = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/;
+const UNSOURCED_PRICE_RE = /[₹$€£]|\b(?:INR|Rs\.?|USD|EUR|GBP|rupees?|dollars?)\s*\d|\d[\d,.]*\s*(?:rupees?|INR|USD|dollars?|per\s+(?:night|room|person|passenger)|\/(?:night|room|person|passenger))\b|\b(?:prices?|rates?|fares?|tickets?|fees?|costs?|charges?|tariffs?|budget)\b.*(?:\d|free|hundred|thousand)|\d.*\b(?:prices?|rates?|fares?|fees?|costs?|charges?|tariffs?)\b|\b(?:free\s+(?:entry|admission|travel)|(?:entry|admission)\s+(?:is\s+)?free)\b/i;
 
 const sanitizeGuideReply = (text = "") => {
   if (!text) return text;
@@ -310,7 +313,9 @@ const sanitizeGuideReply = (text = "") => {
       out.push(`- ${cells[0]}`);
     }
   }
-  return out.join("\n").trim();
+  const withoutPrices = out.filter((line) => !UNSOURCED_PRICE_RE.test(line));
+  if (withoutPrices.length !== out.length) withoutPrices.push("Current prices are unavailable here; check a dated provider quote before booking.");
+  return withoutPrices.join("\n").trim();
 };
 
 /* ═══════════════════════════════════════════════════════════════
@@ -429,11 +434,8 @@ Respond using this exact structure:
 ## Overview
 One or two sentences about the accommodation type mentioned.
 
-## Pricing
-Bold-label bullets, one per tier — NOT a table:
-- **Budget:** ₹X–₹Y per night — [traveller type]
-- **Standard:** ₹X–₹Y per night — [traveller type]
-- **Luxury / Premium:** ₹X–₹Y per night — [traveller type]
+## How to Check Prices
+Explain that date, occupancy, taxes and availability require a provider quote. Do not give numeric prices or ranges.
 
 ## What's Typically Included
 Bullet points covering common inclusions (meals, crew, amenities, etc.).
@@ -493,14 +495,14 @@ ${FORMATTING_RULES}
 User asked: "${raw}"
 
 Answer using the most appropriate section structure from FORMATTING_RULES above.
-Choose sections that fit the question — for pricing/cost questions use ## Pricing with bold-label
-bullets (never a table); for procedural questions use a numbered list; for factual overviews use
+Choose sections that fit the question — for pricing/cost questions use ## How to Check Prices without numbers;
+for procedural questions use a numbered list; for factual overviews use
 ## Overview + ## Key Facts.
 Always end with 💡 **Travel Tip:** if the topic is travel-related.
 
 Rules:
 - Never write paragraphs — use bullet points and sections.
-- Bold all key facts, prices, timings, and names.
+- Bold key facts, timings, and names. Do not invent prices.
 - Use numbered lists for any sequence or procedure.
 - Never use a Markdown table, ever.
 - Maximum 6 bullet points per section.
@@ -752,9 +754,10 @@ const looksLikeStepAnswer = (step, raw) => {
   switch (step) {
     case "travellers": case "car_mileage": return /\d/.test(lower);
     case "days": return /\d/.test(lower) || /^(a|one|two|three|four)\s+(day|days|week|weeks)$/.test(lower);
+    case "dates":        return lower === "skip" || /\d/.test(lower);
     case "budget":       return lower === "skip" || /\d/.test(lower);
     case "transport":    return /^[1-4]$/.test(lower) || /train|car|bus|flight/.test(lower);
-    case "train_class":  return /^[1-5]$/.test(lower) || /general|sleeper|3\s?ac|2\s?ac|1\s?ac/.test(lower);
+    case "train_class":  return Boolean(Train.trainSelection(lower)) || /^\d+$/.test(lower);
     case "car_fuel":     return /^[1-4]$/.test(lower) || /petrol|diesel|cng|ev/.test(lower);
     case "bus_type":     return /^[1-5]$/.test(lower) || /ordinary|express|luxury|sleeper|ac/.test(lower);
     case "flight_class": return /^[1-3]$/.test(lower) || /economy|business|premium/.test(lower);
@@ -1071,8 +1074,9 @@ const nextStep = (trip) => {
   if (trip.budget === undefined)     return "budget";
   if (!trip.destination)             return "destination";
   if (!trip.transport)               return "transport";
-  if (!trip.transportDetails?.fare)  return "transport";
+  if (trip.transportDetails?.type !== trip.transport) return "transport";
   if (!trip.hotelType)               return "hotel";
+  if (!trip.startDate && !trip.skipDates) return "dates";
   return "summary";
 };
 

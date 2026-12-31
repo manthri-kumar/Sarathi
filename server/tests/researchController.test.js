@@ -22,10 +22,11 @@ test("temple and trip research controllers validate required identifiers", async
   assert.equal(trip.statusCode, 400);
 });
 
-test("budget planning controller returns deterministic normalized output", () => {
+test("budget planning controller excludes unsourced amounts from verified totals", () => {
   const res = response();
   planBudget({ body: { travellers: 2, expenses: [{ category: "food", amount: 100, quantity: 2 }] } }, res);
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.budget.groupTotal, 200);
-  assert.equal(res.body.budget.perPersonTotal, 100);
+  assert.equal(res.body.budget.groupTotal, 0);
+  assert.equal(res.body.budget.perPersonTotal, 0);
+  assert.equal(res.body.budget.unavailableCount, 1);
 });

@@ -1,9 +1,9 @@
 const axios = require("axios");
 const { selectPlaces } = require("../services/discoveryClassification");
-const { estimateTripBudget } = require("../services/budget/BudgetCalculationService");
 const { scheduleTrip } = require("../services/itinerary/ScheduleService");
 const { photoProxyUrl } = require("../services/placePhotoService");
 const { getRoute } = require("../services/TransportService");
+const { searchTravelPrices, summarizePricing } = require("../services/pricing/TravelPricingService");
 
 exports.generateTrip = async (req, res) => {
   try {
@@ -77,8 +77,6 @@ exports.generateTrip = async (req, res) => {
       }));
 
     const route = origin?.trim() ? await getRoute(origin.trim(), destination.trim()) : null;
-    const estimate = estimateTripBudget({ days: totalDays, travellers: totalTravellers, budget: totalBudget,
-      transport, hotelType, roundTrip: req.body.roundTrip !== false, distanceKm: route?.km });
 
     /* ================= ITINERARY ================= */
 
@@ -87,31 +85,24 @@ exports.generateTrip = async (req, res) => {
       startDate, endDate, travellers: totalTravellers, transportMode: ["car", "bike"].includes(transport) ? transport : "car", budget: totalBudget,
       outboundMinutes: travelMinutes, returnMinutes: req.body.roundTrip !== false ? travelMinutes : 0 }) : null;
 
+    const pricing = origin?.trim() && startDate && endDate
+      ? await searchTravelPrices({ origin: origin.trim(), destination: destination.trim(), startDate, endDate,
+        travellers: totalTravellers, transport, budget: totalBudget, hotelType, roundTrip: req.body.roundTrip !== false })
+      : summarizePricing({ budget: totalBudget });
+
     res.json({
       success: true,
+      pricing,
 
       budget: {
         total: totalBudget,
-        hotel: estimate.hotelCost,
-        food: estimate.foodCost,
-        transport: estimate.transportCost,
-        parking: estimate.parkingCost,
-        activities: estimate.activitiesCost,
-        localTransport: estimate.localTransportCost,
-        contingency: estimate.contingencyCost,
-        used: estimate.totalCost,
-        perPerson: estimate.perPersonCost,
-        perDay: estimate.perDayCost,
-        oneWayFare: estimate.oneWayFare,
         route: route ? { distanceKm: route.km, duration: route.durationText, estimated: Boolean(route.estimated) } : null,
-        range: estimate.range,
-        remaining: estimate.remaining,
-        status: estimate.budgetStatus,
-        alternatives: estimate.alternatives,
-        currency: estimate.currency,
-        priceType: estimate.priceType,
-        assumptions: estimate.assumptions,
-        calculatedAt: estimate.calculatedAt
+        used: pricing.completeTotal,
+        remaining: pricing.completeTotal == null ? null : totalBudget - pricing.completeTotal,
+        status: pricing.budgetStatus,
+        currency: "INR",
+        priceType: pricing.completeTotal == null ? "unavailable" : "provider_quotes",
+        calculatedAt: new Date().toISOString()
       },
 
       itinerary: scheduled?.schedule || [],

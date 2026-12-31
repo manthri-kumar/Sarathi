@@ -9,6 +9,7 @@ const MyTrips = () => {
   const [trips, setTrips] = useState([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editingTrip, setEditingTrip] = useState(null);
+  const [expandedTripId, setExpandedTripId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
@@ -118,6 +119,8 @@ const MyTrips = () => {
       await axios.put(
         `${API_URL}/api/trips/${editingTrip._id}`,
         {
+          name: editingTrip.name,
+          destination: editingTrip.destination,
           date: editingTrip.date,
           time: editingTrip.time,
           budget: editingTrip.budget,
@@ -221,7 +224,9 @@ const MyTrips = () => {
                       {getStatus(trip)}
                     </span>
 
-                    <h3>{trip.name}</h3>
+                    <h3>{trip.name || trip.destination || "Saved trip"}</h3>
+
+                    {trip.destination && <p>📍 {trip.destination}</p>}
 
                     <p>
                       📅 {trip.date || "N/A"}{" "}
@@ -239,6 +244,22 @@ const MyTrips = () => {
                       <p>
                         📝 {trip.note}
                       </p>
+                    )}
+
+                    {(trip.places?.length > 0 || trip.itinerary?.schedule?.length > 0) && (
+                      <>
+                        <button className="trip-details-toggle" aria-expanded={expandedTripId === trip._id} onClick={() => setExpandedTripId(expandedTripId === trip._id ? null : trip._id)}>
+                          {expandedTripId === trip._id ? "Hide trip details" : "View trip details"}
+                        </button>
+                        {expandedTripId === trip._id && <div className="trip-details">
+                          {trip.startDate && <p>{trip.startDate}{trip.endDate ? ` → ${trip.endDate}` : ""} · {trip.travellers || 1} traveller(s)</p>}
+                          {trip.itinerary?.feasibilityNote && <p>{trip.itinerary.feasibilityNote}</p>}
+                          {trip.itinerary?.schedule?.length > 0 ? trip.itinerary.schedule.map((day) => <section key={day.day}>
+                            <h4>Day {day.day}{day.date ? ` · ${day.date}` : ""}</h4>
+                            <ul>{(day.slots || []).map((slot, index) => <li key={index}>{slot.start || slot.time} {slot.place?.name || "Place"}{slot.end ? ` – ${slot.end}` : ""}</li>)}</ul>
+                          </section>) : <ul>{trip.places.map((place, index) => <li key={place.placeId || index}>{place.name || "Place"}</li>)}</ul>}
+                        </div>}
+                      </>
                     )}
 
                     <div className="trip-actions">
@@ -276,7 +297,7 @@ const MyTrips = () => {
 
                       <a
                         href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                          trip.name
+                          trip.destination || trip.places?.[0]?.city || trip.name || "India"
                         )}`}
                         target="_blank"
                         rel="noreferrer"
@@ -305,7 +326,15 @@ const MyTrips = () => {
 
                 <h2 id="edit-trip-title">Edit Trip</h2>
 
+                <label htmlFor="edit-trip-name">Trip name</label>
+                <input id="edit-trip-name" value={editingTrip.name || ""} onChange={(e) => setEditingTrip({ ...editingTrip, name: e.target.value })} />
+
+                <label htmlFor="edit-trip-destination">Destination</label>
+                <input id="edit-trip-destination" value={editingTrip.destination || ""} onChange={(e) => setEditingTrip({ ...editingTrip, destination: e.target.value })} />
+
+                <label htmlFor="edit-trip-date">Date</label>
                 <input
+                  id="edit-trip-date"
                   type="date"
                   value={
                     editingTrip.date || ""
@@ -319,7 +348,9 @@ const MyTrips = () => {
                   }
                 />
 
+                <label htmlFor="edit-trip-time">Time</label>
                 <input
+                  id="edit-trip-time"
                   type="time"
                   value={
                     editingTrip.time || ""
@@ -333,7 +364,9 @@ const MyTrips = () => {
                   }
                 />
 
+                <label htmlFor="edit-trip-budget">Budget (₹)</label>
                 <input
+                  id="edit-trip-budget"
                   type="number"
                   placeholder="Budget"
                   value={
@@ -349,7 +382,9 @@ const MyTrips = () => {
                   }
                 />
 
+                <label htmlFor="edit-trip-notes">Notes</label>
                 <textarea
+                  id="edit-trip-notes"
                   placeholder="Notes"
                   value={
                     editingTrip.note || ""

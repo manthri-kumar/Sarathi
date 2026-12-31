@@ -27,20 +27,22 @@ test("Explore API keeps provider categories separate and does not invent photo o
   } finally { axios.get = original; }
 });
 
-test("trip estimate uses room nights, vehicle cost and explicit overage", async () => {
+test("undated trip planning does not assume room, vehicle, activity or parking costs", async () => {
   const original = axios.get;
   axios.get = async () => ({ data: { status: "OK", results: [] } });
   try {
     const res = response();
     await generateTrip({ body: { destination: "Araku", days: 3, travellers: 4, budget: 1000, transport: "car", hotelType: "budget" } }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(res.body.budget.hotel, 4800);
-    assert.equal(res.body.budget.transport, 5000);
-    assert.equal(res.body.budget.activities, 3000);
-    assert.equal(res.body.budget.parking, 300);
-    assert.equal(res.body.budget.used, 19690);
-    assert.equal(res.body.budget.remaining, -18690);
-    assert.equal(res.body.budget.status, "exceeded");
-    assert.equal(res.body.budget.priceType, "illustrative_estimate");
+    assert.equal(res.body.budget.total, 1000);
+    for (const category of ["hotel", "transport", "activities", "parking"]) {
+      assert.equal(res.body.budget[category], undefined);
+    }
+    assert.deepEqual(res.body.pricing.selectedQuotes, []);
+    assert.deepEqual(res.body.pricing.missing, ["transport", "accommodation", "food", "activities", "localTransport"]);
+    assert.equal(res.body.budget.used, null);
+    assert.equal(res.body.budget.remaining, null);
+    assert.equal(res.body.budget.status, "incomplete");
+    assert.equal(res.body.budget.priceType, "unavailable");
   } finally { axios.get = original; }
 });

@@ -8,8 +8,7 @@
  * to the frontend, no other env var name used.
  *
  * GET /v1/trains/between/{from}/{to} — no date needed, real trains.
- * GET /v1/trains/{number}/fare       — needs journeyDate; TrainFareService
- *                                       supplies it internally (journeyDate.js).
+ * GET /v1/trains/{number}/fare requires an explicit journey date.
  *
  * In-memory cache — MVP only, resets on every Render restart/deploy.
  * If you already have Redis/a DB cache layer elsewhere in the project,
@@ -22,10 +21,13 @@ const BASE_URL = "https://api.railradar.in/v1";
 const TIMEOUT_MS = 8000;
 const WEEK_MS = 1000 * 60 * 60 * 24 * 7;
 
+function isDemoEnabled() {
+  return ["development", "test"].includes(process.env.NODE_ENV) &&
+    process.env.SARATHI_RAILRADAR_DEMO === "1" && Boolean(process.env.RAILRADAR_API_KEY?.trim());
+}
+
 function authHeaders() {
-  const key = process.env.RAILRADAR_API_KEY;
-  if (!key) console.error("[RailRadarClient] RAILRADAR_API_KEY is not set in this environment.");
-  return { Authorization: `Bearer ${key}` };
+  return { Authorization: `Bearer ${process.env.RAILRADAR_API_KEY}` };
 }
 
 const _cache = new Map();
@@ -40,6 +42,7 @@ function cacheSet(key, value, ttlMs) {
 }
 
 async function trainsBetween(fromCode, toCode) {
+  if (!isDemoEnabled() || ![fromCode, toCode].every((code) => /^[A-Z]{1,5}$/.test(code))) return [];
   const cacheKey = `between:${fromCode}:${toCode}`;
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
@@ -67,10 +70,7 @@ async function trainsBetween(fromCode, toCode) {
 }
 
 async function trainFare({ trainNumber, source, destination, journeyDate, classCode, quotaCode = "GN" }) {
-  const cacheKey = `fare:${trainNumber}:${source}:${destination}:${journeyDate}:${classCode}:${quotaCode}`;
-  const cached = cacheGet(cacheKey);
-  if (cached !== undefined) return cached;
-
+  if (!isDemoEnabled() || !/^\d{5}$/.test(trainNumber) || !/^\d{4}-\d{2}-\d{2}$/.test(journeyDate)) return null;
   try {
     const { data } = await axios.get(`${BASE_URL}/trains/${trainNumber}/fare`, {
       headers: authHeaders(),
@@ -78,15 +78,11 @@ async function trainFare({ trainNumber, source, destination, journeyDate, classC
       params: { source, destination, journeyDate, classCode, quotaCode },
     });
     if (!data?.success) return null;
-    const result = { totalFare: data.data.totalFare, breakdown: data.data.breakdown || null };
-    cacheSet(cacheKey, result, WEEK_MS);
-    return result;
+    const rawFare = data.data?.totalFare;
+    if (rawFare == null || !/^\d+(?:\.\d{1,2})?$/.test(String(rawFare))) return null;
+    return { totalFare: Number(rawFare), breakdown: data.data.breakdown || null, retrievedAt: new Date().toISOString() };
   } catch (err) {
-    if (err.response?.status === 404) {
-      cacheSet(cacheKey, null, WEEK_MS); // class genuinely not on this train — cache the negative too
-      return null;
-      
-    }
+    if (err.response?.status === 404) return null;
 
     logErr("trainFare", err);
     throw errorFromAxios(err);
@@ -100,7 +96,7 @@ function logErr(fn, err) {
 function errorFromAxios(err) {
   const status = err.response?.status;
   const e = new Error(
-    status === 401 ? "RailRadar auth failed — check RAILRADAR_API_KEY on Render"
+    status === 401 ? "RailRadar demo authentication failed"
       : status === 429 ? "RailRadar monthly quota exceeded"
       : status === 503 ? "RailRadar temporarily unavailable"
       : status === 400 ? "RailRadar rejected the request"
@@ -111,4 +107,4 @@ function errorFromAxios(err) {
   return e;
 }
 
-module.exports = { trainsBetween, trainFare };
+module.exports = { isDemoEnabled, trainsBetween, trainFare };

@@ -489,7 +489,7 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                 <div className="trip-summary-card">
                   <div className="summary-head">
                     <span>📋 Trip Summary</span>
-                    <strong>₹{msg.summary?.costs?.total?.toLocaleString()}</strong>
+                    <strong>{msg.summary?.pricing?.completeTotal == null ? "Prices unavailable" : `₹${msg.summary.pricing.completeTotal.toLocaleString()}`}</strong>
                   </div>
 
                   <div className="summary-grid">
@@ -509,98 +509,26 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                     ))}
                   </div>
 
-                  {msg.summary?.transportDetails?.fare && (
-                    <div className="summary-costs">
-                      <div className="summary-row">
-                        <span>Transport</span>
-                        <span style={{ textTransform: "capitalize" }}>{msg.summary.transport}</span>
+                  <div className="summary-costs" role="status">
+                    {msg.summary?.pricing?.selectedQuotes?.map((quote) => (
+                      <div className="summary-row" key={`${quote.provider}-${quote.category}`}>
+                        <span>{quote.label} · {quote.provider}</span>
+                        <span>₹{quote.total.toLocaleString()} <a href={quote.sourceUrl} target="_blank" rel="noreferrer">Source</a></span>
                       </div>
-                      <div className="summary-row">
-                        <span>Option</span>
-                        <span>
-                          {msg.summary.transportDetails.option}
-                          {msg.summary.transportDetails.klass ? ` · ${msg.summary.transportDetails.klass}` : ""}
-                        </span>
-                      </div>
-                      <div className="summary-row">
-                        <span>Fare</span>
-                        <span>₹{msg.summary.transportDetails.fare.toLocaleString()}/{msg.summary.transport === "car" ? "vehicle" : "person"} one way</span>
-                      </div>
-                      <div className="summary-row">
-                        <span>Fare source</span>
-                        <span className="fare-source">
-                          {msg.summary.transportDetails.source}
-                        </span>
-                      </div>
-                      {msg.summary.transportDetails.breakdown && (
-                        <>
-                          {msg.summary.transportDetails.breakdown.fuelNeeded != null && (
-                            <div className="summary-row">
-                              <span>Fuel needed</span>
-                              <span>
-                                {msg.summary.transportDetails.breakdown.fuelNeeded}{" "}
-                                {msg.summary.transportDetails.breakdown.fuelUnit}
-                              </span>
-                            </div>
-                          )}
-                          <div className="summary-row">
-                            <span>Fuel cost</span>
-                            <span>₹{msg.summary.transportDetails.breakdown.fuelCost?.toLocaleString()}</span>
-                          </div>
-                          <div className="summary-row">
-                            <span>Toll (est.)</span>
-                            <span>₹{msg.summary.transportDetails.breakdown.toll}</span>
-                          </div>
-                          <div className="summary-row">
-                            <span>Parking (est.)</span>
-                            <span>₹{msg.summary.transportDetails.breakdown.parking}</span>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="summary-costs">
-                    <div className="summary-row">
-                      <span>Transport (round trip estimate)</span>
-                      <span>₹{msg.summary?.costs?.transport?.toLocaleString()}</span>
-                    </div>
-                    <div className="summary-row">
-                      <span>Hotel</span>
-                      <span>₹{msg.summary?.costs?.hotel?.toLocaleString()}</span>
-                    </div>
-                    <div className="summary-row">
-                      <span>Food</span>
-                      <span>₹{msg.summary?.costs?.food?.toLocaleString()}</span>
-                    </div>
-                    <div className="summary-row">
-                      <span>Activities</span>
-                      <span>₹{msg.summary?.costs?.activities?.toLocaleString()}</span>
-                    </div>
-                    <div className="summary-row"><span>Local transport</span><span>₹{msg.summary?.costs?.localTransport?.toLocaleString()}</span></div>
-                    <div className="summary-row"><span>Parking allowance</span><span>₹{msg.summary?.costs?.parking?.toLocaleString()}</span></div>
-                    <div className="summary-row"><span>Contingency</span><span>₹{msg.summary?.costs?.contingency?.toLocaleString()}</span></div>
-                    <div className="summary-row"><span>Per traveller</span><span>₹{msg.summary?.costs?.perPerson?.toLocaleString()}</span></div>
-                    <div className="summary-row"><span>Per day</span><span>₹{msg.summary?.costs?.perDay?.toLocaleString()}</span></div>
-                    {msg.summary?.remaining != null && (
-                      <div className="summary-row">
-                        <span>{msg.summary.remaining < 0 ? "Over budget by" : "Estimated remaining"}</span>
-                        <span style={{ color: msg.summary.remaining < 0 ? "#f87171" : "#22c55e" }}>
-                          ₹{Math.abs(msg.summary.remaining).toLocaleString()}
-                        </span>
-                      </div>
+                    ))}
+                    {msg.summary?.pricing?.completeTotal != null ? (
+                      <div className="summary-row"><span>Quoted total</span><strong>₹{msg.summary.pricing.completeTotal.toLocaleString()}</strong></div>
+                    ) : (
+                      <p>Current prices unavailable for {msg.summary?.pricing?.missing?.join(", ") || "this trip"}. Budget fit is unverified.</p>
                     )}
                   </div>
-
-                  {msg.summary?.priceType === "illustrative_estimate" && <p>Planning estimate only. Verify fares and rooms before booking.</p>}
-                  {msg.summary?.alternatives?.length > 0 && <button onClick={() => sendMessage("Make this trip cheaper")}>Find a cheaper option</button>}
-
                   <button className="summary-confirm" onClick={() => sendMessage("confirm trip")}>
                     ✅ Confirm &amp; Generate Itinerary
                   </button>
 
                   <div className="summary-edits">
                     <button onClick={() => sendMessage("edit budget")}>Budget</button>
+                    <button onClick={() => sendMessage("edit dates")}>Dates</button>
                     <button onClick={() => sendMessage("edit days")}>Days</button>
                     <button onClick={() => sendMessage("edit travellers")}>Travelers</button>
                     <button onClick={() => sendMessage("edit transport")}>Transport</button>
@@ -646,7 +574,8 @@ const ChatPanel = ({ closeChat, templeContext = null }) => {
                     </div>
                   )}
 
-                  {msg.budget && (
+                  {msg.pricing?.missing?.length > 0 && <p role="status">Live prices unavailable for {msg.pricing.missing.join(", ")}. Confirm costs before booking.</p>}
+                  {msg.budget && !msg.pricing && (
                     <div className="budget-card">
                       <div className="budget-total">
                         <span>Total Budget</span>

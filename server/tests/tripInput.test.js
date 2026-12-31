@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseDays, isBroadOrigin, wantsDestinationHelp, wantsCheaperTrip, suggestedDestination, destinationGuidance, budgetGuidance, hotelGuidance } = require("../services/TripInputService");
+const { parseDays, tripDates, isBroadOrigin, wantsDestinationHelp, wantsCheaperTrip, suggestedDestination, destinationGuidance, budgetGuidance, hotelGuidance } = require("../services/TripInputService");
 
 test("trip duration parses weeks as seven days and rejects ambiguous or oversized input", () => {
   assert.equal(parseDays("1 week"), 7);
@@ -39,11 +39,21 @@ test("budget follow-up gives an arithmetic ceiling rather than fabricated prices
   assert.match(answer, /destination and travel mode/);
 });
 
-test("cheaper and hotel follow-ups use the active calculated plan", () => {
+test("cheaper and hotel follow-ups use dated offers and reject old allowances", () => {
   assert.equal(wantsCheaperTrip("Make this trip cheaper"), true);
-  assert.equal(wantsCheaperTrip("reduce the cost"), true);
-  const answer = hotelGuidance({ destination: "Alappuzha", days: 7, hotelType: "budget" }, { costs: { hotel: 7200 } });
-  assert.match(answer, /₹7,200 total/);
+  assert.equal(wantsCheaperTrip("Find a cheaper option"), true);
+  const trip = { destination: "Alappuzha", days: 7, hotelType: "budget" };
+  const answer = hotelGuidance(trip, { costs: { hotel: 7200 } });
+  assert.doesNotMatch(answer, /₹/);
   assert.match(answer, /6 nights/);
-  assert.match(answer, /not a live room quote/);
+  assert.match(answer, /verified room price/);
+  const quote = { category: "accommodation", total: 6300, provider: "hotel", classification: "published", retrievedAt: "2027-01-01T12:00Z" };
+  assert.match(hotelGuidance(trip, { selectedQuotes: [quote] }), /hotel · published · ₹6,300 total/);
+});
+
+test("inclusive dates span month boundaries and reject past or impossible departures", () => {
+  const today = "2028-02-28";
+  assert.deepEqual(tripDates(today, 3, today), { startDate: today, endDate: "2028-03-01" });
+  assert.equal(tripDates("2028-02-27", 2, today), null);
+  assert.equal(tripDates("2028-02-30", 2, today), null);
 });

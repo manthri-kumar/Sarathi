@@ -417,9 +417,11 @@ export default function Itinerary() {
       const payload = buildTripPayload({
         itinerary,
         places: planArray,
+        destination: city,
         travellers,
         startDate,
         endDate,
+        budget,
       });
       const response = await fetch(`${API_BASE}/api/trips`, {
         method:  "POST",
@@ -816,6 +818,7 @@ export default function Itinerary() {
               {itinerary && (
                 <div className="itinerary-view">
                   <p role="status">{itinerary.feasibilityNote || "Visit times and opening hours have not been verified."}</p>
+                  {itinerary.pricing?.missing?.length > 0 && <p role="status">Current prices unavailable for {itinerary.pricing.missing.join(", ")}. Budget fit is unverified.</p>}
                   {itinerary.budget?.status === "unverified" && <p>Budget fit is unverified because stop prices are unavailable.</p>}
                   {itinerary.schedule.map((day) => (
                     <div key={day.day} className="itin-day">

@@ -2,6 +2,7 @@
 
 const axios = require("axios");
 const { scheduleTrip, validateInput } = require("../services/itinerary/ScheduleService");
+const { searchTravelPrices, summarizePricing } = require("../services/pricing/TravelPricingService");
 
 async function getDistanceMatrix(places, transportMode) {
   if (!process.env.GOOGLE_API_KEY || places.length < 2) return null;
@@ -37,6 +38,11 @@ exports.optimizeRoute = async (req, res) => {
   try {
     const result = scheduleTrip(req.body, matrix);
     if (routingWarning) result.assumptions.push(routingWarning);
+    result.pricing = req.body.origin && req.body.destination && req.body.startDate && req.body.endDate && req.body.transportMode
+      ? await searchTravelPrices({ origin: req.body.origin, destination: req.body.destination,
+        startDate: req.body.startDate, endDate: req.body.endDate, travellers: req.body.travellers,
+        transport: req.body.transportMode, budget: req.body.budget })
+      : summarizePricing({ budget: req.body.budget });
     return res.json(result);
   } catch (error) {
     console.error("[optimizeRoute]", error.message);
