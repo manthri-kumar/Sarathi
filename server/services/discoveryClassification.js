@@ -7,7 +7,7 @@ const ATTRACTIONS = new Set([
   "cultural_landmark", "monument", "beach", "hiking_area", "observation_deck",
 ]);
 const SERVICES = new Set([
-  "travel_agency", "lodging", "restaurant", "cafe", "bar", "parking",
+  "travel_agency", "taxi_stand", "car_rental", "tour_agency", "lodging", "restaurant", "cafe", "bar", "parking",
   "school", "university", "secondary_school", "primary_school", "bank",
   "local_government_office", "real_estate_agency", "car_dealer", "store",
   "shopping_mall", "gas_station", "transit_station", "bus_station", "train_station",
@@ -37,12 +37,24 @@ function distanceKm(origin, location) {
 }
 
 function classifyPlace(place, category = "", origin = null, maxDistanceKm = 50) {
-  const types = new Set(place?.types || []);
-  const allowed = CATEGORY_TYPES[category] || [...ATTRACTIONS];
+  if (typeof place?.name !== "string" || !Array.isArray(place.types)) return null;
+  const types = new Set(place.types);
+  if (/\b(?:tours?\s*(?:and|&|n)?\s*travels?|travels?\s*(?:and|&)\s*tours?|travel (?:agent|agency|office|bureau)|taxi (?:service|stand|office)|cab service|bus stop|road junction|tour operator|ticket office|car rentals?)\b/i.test(place.name)) return null;
+  const indicators = {
+    beach:/beach|seashore|coast|समुद्र तट|బీచ్/i, mountains:/hills?|mount|peak|ghat|valley|summit|view ?point/i,
+    adventure:/trek|trail|rafting|adventure|zipline|climb|scuba|kayak/i, nature:/park|sanctuary|falls|beach|river|garden|lake|reserve|forest/i,
+    heritage:/fort|palace|heritage|ruins|monument|historic|tomb|museum|temple|archaeolog/i,
+  };
+  const hint=Object.hasOwn(indicators,category) ? indicators[category] : null;
+  if (hint && !hint.test(place.name) &&
+      !CATEGORY_TYPES[category].some(t=>!["tourist_attraction","natural_feature","park"].includes(t) && types.has(t)) &&
+      !(category==="nature" && (types.has("park") || types.has("natural_feature")))) return null;
+  const allowed = Object.hasOwn(CATEGORY_TYPES,category) ? CATEGORY_TYPES[category] : [...ATTRACTIONS];
   const hasAllowedType = allowed.some((type) => types.has(type));
   const conflictingService = [...SERVICES].some((type) => types.has(type));
   const explicitService = category === "food" || category === "shopping";
   const location = place?.geometry?.location;
+  if (!Number.isFinite(location?.lat) || !Number.isFinite(location?.lng) || Math.abs(location.lat)>90 || Math.abs(location.lng)>180) return null;
   const distance = distanceKm(origin, location);
   if (!place?.place_id || !place?.name || !hasAllowedType || (!explicitService && conflictingService)) return null;
   if (origin && (distance == null || distance > maxDistanceKm)) return null;

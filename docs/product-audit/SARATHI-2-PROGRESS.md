@@ -46,3 +46,11 @@ All 27 focused research and temple tests passed. The manual public lookup in scr
 ## P1 budget and quote integrity
 
 The comparison API and Budget Explorer now handle destination-first and budget-first searches, date shifts, mode and stay comparisons, rooms, personal expenses and partial results. Chat retains interests and selected places. Day planning sends only relevant inputs to the same pricing service. Quote display now includes provider fees and expires stale totals. Eleven focused budget and pricing tests passed. No inventory adapters are authorized. Zero live booking quotes were tested. The eight-origin suggestions are editorial. They establish no affordability or availability.
+
+## P1 itinerary and discovery
+
+Added separate arrival and return durations, check-in/out, accessibility, stop ordering, single-day replanning, per-account local draft keys and authenticated resume and update. The old browser-wide key stays untouched and is never imported across accounts. Confirmed trip edits retain the trip name. Twelve discovery and itinerary checks and fifteen scheduling and persistence checks passed in overlapping suites. Added city search independent of GPS, a review-count explanation, official district guide links, saved recommendation persistence and a filter against mislabeled travel businesses. Live Maps quality remains unverified. Next step is authenticated browser coverage of the new controls.
+
+## P2 browser and evaluation milestone
+
+The extended harness verified draft resume, reordering, city travel allowances, mobile budget suggestions and a missing-price result. A lazy chunk failed on Explore in this run. The route is now loaded with the dashboard and route errors have a recovery screen. Rebuild and rerun before release. The first 240-case offline benchmark passed its service expectations. The paired subset tests generated document fixtures and does not measure live-provider correctness.

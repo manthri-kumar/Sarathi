@@ -33,6 +33,7 @@ const mergedDetailsFor = (destination) => {
 
 const PlacesSection = ({
   places = [],
+  subtitle,
   title,
 }) => {
   const { t } = useTranslation();
@@ -91,7 +92,7 @@ const PlacesSection = ({
 
     <div className="destinations-title-group">
       <h2>{title || t("popularPlaces")}</h2>
-      <p>Places returned by the location provider</p>
+      <p>{subtitle || "Places returned by the location provider"}</p>
     </div>
 
   </div>
@@ -115,7 +116,7 @@ const PlacesSection = ({
 
           const reviews = destination.reviewCount ?? destination.reviews;
 
-          const badge = destination.badge;
+          const badge = null;
 
           return (
 
@@ -127,7 +128,7 @@ const PlacesSection = ({
               <div className="destination-image">
 
                 {image ? <img
-                  src={image}
+                  src={image} loading="lazy"
                   alt={destination.name}
                   onError={(e) => { e.currentTarget.style.display = "none"; }}
                 /> : <span className="destination-image-placeholder">Photo unavailable</span>}

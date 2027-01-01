@@ -1,22 +1,24 @@
 import "./i18n";
+import { Component, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import AuthPage from "./components/Auth/AuthPage";
 
 import Dashboard from "./pages/Dashboard";
-import Explore from "./pages/Explore";
-import Itinerary from "./pages/Itinerary";
-import MyTrips from "./pages/MyTrips";
-import Saved from "./pages/Saved";
-import Profile from "./pages/Profile";
-import DayPlanner from "./pages/DayPlanner";
-import TripPlanner from "./pages/TripPlanner";
-import TempleExplorer from "./pages/TempleExplorer";
-
-import TempleDetailsPage from "./components/temple/TempleDetailsPage";
-
 import { ExploreSearchProvider } from "./pages/ExploreSearchContext";
 import "./styles/product-polish.css";
+
+import Explore from "./pages/Explore";
+const Itinerary = lazy(() => import("./pages/Itinerary"));
+const MyTrips = lazy(() => import("./pages/MyTrips"));
+const Saved = lazy(() => import("./pages/Saved"));
+const Profile = lazy(() => import("./pages/Profile"));
+const DayPlanner = lazy(() => import("./pages/DayPlanner"));
+const TripPlanner = lazy(() => import("./pages/TripPlanner"));
+const TempleExplorer = lazy(() => import("./pages/TempleExplorer"));
+
+const TempleDetailsPage = lazy(() => import("./components/temple/TempleDetailsPage"));
+
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem("token");
@@ -32,10 +34,24 @@ const PublicRoute = ({ children }) => {
   return children;
 };
 
+class RouteBoundary extends Component {
+  state={failed:false};
+  static getDerivedStateFromError() { return {failed:true}; }
+  render(){
+    if (!this.state.failed) return this.props.children;
+    return <main role="alert" className="page-wait"><div>
+      <h1>This page could not load</h1><p>Check your connection and reload to try again.</p>
+      <button onClick={()=>window.location.reload()}>Reload page</button>
+      <a href="/dashboard">Back to dashboard</a>
+    </div></main>;
+  }
+}
+
 function App() {
   return (
     <ExploreSearchProvider>
       <BrowserRouter>
+        <RouteBoundary><Suspense fallback={<main className="page-wait" role="status">Loading your trip tools…</main>}>
         <Routes>
 
           {/* Auth */}
@@ -150,6 +166,7 @@ function App() {
           />
 
         </Routes>
+        </Suspense></RouteBoundary>
       </BrowserRouter>
     </ExploreSearchProvider>
   );

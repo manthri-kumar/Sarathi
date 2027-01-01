@@ -16,13 +16,13 @@ const TEMPLE_QUICK_ACTIONS = [
 const GENERAL_QUICK_ACTIONS = ["Plan a trip", "Places near me", "Food near me", "Nearby hotels"];
 
 
-function ChatThread({ closeChat, templeContext }) {
+function ChatThread({ closeChat, templeContext, location }) {
   const isTempleMode = !!templeContext;
   const starters = isTempleMode ? TEMPLE_QUICK_ACTIONS : GENERAL_QUICK_ACTIONS;
   const {
     messages, pending, failed, loading, instance, historyError, conversations, needsReload,
     switchThread, toggleHistory, changeArchive, send, stop, feedback, retry,
-  } = useChatThread(templeContext);
+  } = useChatThread(templeContext,location);
   const [input, setInput] = useState("");
   const [renamingId, setRenamingId] = useState(null);
   const [renameValue, setRenameValue] = useState("");
@@ -193,7 +193,7 @@ function ChatThread({ closeChat, templeContext }) {
                       {msg.sources?.length > 0 && <div className="chat-sources">
                         <strong>Sources</strong>
                         {msg.sources.map(({ url, title }, j) =>
-                          <a key={j} href={url} target="_blank" rel="noopener noreferrer">{title}</a>)}
+                          <a key={j} href={url} target="_blank" rel="noopener noreferrer">[{j+1}] {title}</a>)}
                       </div>}
                     </div>}
                     {msg.type && <ChatCards msg={msg} sendMessage={sendMessage} latest={latest && !locked} />}

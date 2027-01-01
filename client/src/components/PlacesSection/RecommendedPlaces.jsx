@@ -59,7 +59,7 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
         <button
           className={`rp-save-btn${isSaved ? " saved" : ""}`}
           onClick={(e) => { e.stopPropagation(); onSave(place.id || index); }}
-          aria-label="Save place"
+          aria-label={isSaved?"Saved":"Save place"} disabled={isSaved}
         >
           {isSaved ? "♥" : "♡"}
         </button>
@@ -113,8 +113,8 @@ const RecommendedPlaces = ({ userLocation }) => {
   const [savedIds,     setSavedIds]     = useState(new Set());
   const trackRef = useRef(null);
 
-  const lat = parseCoord(userLocation?.lat ?? localStorage.getItem("lat"));
-  const lng = parseCoord(userLocation?.lng ?? localStorage.getItem("lng"));
+  const lat = parseCoord(userLocation?.lat);
+  const lng = parseCoord(userLocation?.lng);
 
   /* ── Fetch ── */
   useEffect(() => {
@@ -185,13 +185,22 @@ const RecommendedPlaces = ({ userLocation }) => {
       ? (t("viewAll") || "View All")
       : (t("explore") || "Explore");
 
-  const handleSave = useCallback((id) => {
-    setSavedIds((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  }, []);
+  const [saveNotice,setSaveNotice]=useState("");
+  const saving=useRef(new Set());
+  const handleSave = useCallback(async id => {
+    const place=places.find(item => item.id===id);
+    if (!place || saving.current.has(id) || savedIds.has(id)) return;
+    saving.current.add(id);
+    try {
+      const result=await fetch(API_BASE+"/api/saved",{method:"POST",
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+localStorage.getItem("token")},
+        body:JSON.stringify({templateName:place.name,destination:place.name,places:[place]})});
+      const data=await result.json();
+      if(!result.ok && data.message!=="Trip already saved") throw new Error();
+      setSavedIds(prev=>new Set([...prev,id])); setSaveNotice("Saved to your account.");
+    } catch {setSaveNotice("Could not save this place. Please retry.");}
+    finally {saving.current.delete(id);}
+  },[places,savedIds]);
 
   const handleNavigate = useCallback((place) => {
     if (!place?.lat || !place?.lng) return;
@@ -206,6 +215,7 @@ const RecommendedPlaces = ({ userLocation }) => {
 
   return (
     <section className="rp-section">
+      {saveNotice && <p role="status">{saveNotice}</p>}
 
       {/* ── Header ── */}
       <div className="rp-header">
@@ -214,7 +224,7 @@ const RecommendedPlaces = ({ userLocation }) => {
             <span className="rp-title-accent" />
             <div className="rp-title-group">
               <h2 className="rp-title">Recommended For You</h2>
-              <p  className="rp-subtitle">Places Within 150 Km</p>
+              <p  className="rp-subtitle">Attractions within 50 km · ranked by relevance, reviews and distance</p>
             </div>
           </div>
         </div>
@@ -248,7 +258,7 @@ const RecommendedPlaces = ({ userLocation }) => {
       </div>
 
       {/* ── Error ── */}
-      {error && <div className="rp-error" role="alert">⚠️ {t(error)}</div>}
+      {error && <div className="rp-error" role="alert">⚠️ {t(error,{defaultValue:"Nearby places are unavailable. Try a city search."})}</div>}
 
       {/* ── Desktop Grid ── */}
       {!error && (

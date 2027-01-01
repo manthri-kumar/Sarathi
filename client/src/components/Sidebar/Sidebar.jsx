@@ -34,6 +34,7 @@ const Sidebar = ({ isOpen }) => {
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    for (const key of ["lat","lng","city","locationSelected"]) localStorage.removeItem(key);
     navigate("/");
   };
 
@@ -56,7 +57,7 @@ const Sidebar = ({ isOpen }) => {
       icon: <Compass size={18} />,
     },
     {
-      name: t("PlanMyTrip"),
+      name: t("planMyTrip",{defaultValue:"Itinerary"}),
       path: "/itinerary",
       icon: <Calendar size={18} />,
     },
@@ -71,7 +72,7 @@ const Sidebar = ({ isOpen }) => {
       icon: <Bookmark size={18} />,
     },
     {
-      name: t("temples") || "Temples",
+      name: t("temples",{defaultValue:"Temples"}),
       path: "/temples",
       icon: <GopuramIcon size={18} />,   // ← Gopuram SVG replaces emoji
     },

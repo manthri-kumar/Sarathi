@@ -20,7 +20,7 @@ const getRecommendations = async (req, res) => {
 
     if (!GOOGLE_API_KEY) {
       return res.status(500).json({
-        error: "GOOGLE_MAPS_API_KEY not configured",
+        error: "Recommendations unavailable",
       });
     }
 
@@ -40,7 +40,9 @@ const getRecommendations = async (req, res) => {
       response.data.status
     );
 
-    const places = selectPlaces(response.data.results, "", { lat: latitude, lng: longitude }, 12, 50);
+    if (!["OK","ZERO_RESULTS"].includes(response.data.status)) return res.status(503).json({error:"Place lookup unavailable."});
+    const category = typeof req.query.category==="string" ? req.query.category : "";
+    const places = selectPlaces(response.data.results, category, { lat: latitude, lng: longitude }, 12, 50);
 
     console.log(
       "Places received:",
@@ -50,10 +52,10 @@ const getRecommendations = async (req, res) => {
     const recommendations = places
       .map(({ place, distanceKm }) => {
         const placeLat =
-          place.geometry?.location?.lat || null;
+          place.geometry?.location?.lat ?? null;
 
         const placeLng =
-          place.geometry?.location?.lng || null;
+          place.geometry?.location?.lng ?? null;
 
         return {
           id: place.place_id,
@@ -61,7 +63,7 @@ const getRecommendations = async (req, res) => {
           location:
             place.vicinity ||
             place.formatted_address ||
-            "India",
+            "Address unavailable",
 
           photo:
             place.photos?.[0]?.photo_reference
@@ -86,7 +88,7 @@ const getRecommendations = async (req, res) => {
   } catch (error) {
     console.error(
       "[RECOMMENDATIONS ERROR]",
-      error.response?.data || error.message
+      error.name
     );
 
     return res.status(500).json({

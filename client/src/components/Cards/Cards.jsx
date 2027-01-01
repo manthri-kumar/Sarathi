@@ -17,7 +17,7 @@ const cardData = [
     key: "budget",
     colorClass: "card--green",
     Icon: Backpack,
-    chipLabel: "Best Deals",
+    chipLabel: "Compare options",
     titleKey: "budgetTrip",
     defaultTitle: "Plan a Trip in Budget",
   },
@@ -95,7 +95,7 @@ const Cards = ({ openChat }) => {
               </div>
 
               <h3 className="qa-title">
-                {t(titleKey) || defaultTitle}
+                {t(titleKey,{defaultValue:defaultTitle})}
               </h3>
             </div>
 

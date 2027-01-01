@@ -138,6 +138,8 @@ const Saved = () => {
                       )}
 
                       <div className="saved-actions">
+                        {!trip.legacyLocal && trip.places?.length>0 &&
+                          <a className="nav-btn" href={"/itinerary?draft="+encodeURIComponent(trip._id)}>Resume draft</a>}
 
                         <a
                           href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(

@@ -37,3 +37,12 @@ test("widely reviewed landmarks can outrank small temples in general discovery",
   const temple = { ...place("Small temple", ["hindu_temple"]), rating: 4.8, user_ratings_total: 60 };
   assert.deepEqual(selectPlaces([temple, landmark], "", origin).map(({ place: p }) => p.place_id), ["Stone Chariot", "Small temple"]);
 });
+
+test("generic attraction tags do not override commercial names, category mismatch or invalid coordinates",()=>{
+  for(const name of ["Beach Tours & Travels","Taxi Office","Market Road Junction","Temple Car Rentals"]) {
+    assert.equal(classifyPlace(place(name,["tourist_attraction"])),null);
+  }
+  assert.equal(classifyPlace(place("Museum",["tourist_attraction"]),"beach"),null);
+  assert.equal(classifyPlace(place("Beach",["beach"],100)),null);
+  assert(classifyPlace(place("RK Beach",["tourist_attraction"]),"beach"));
+});

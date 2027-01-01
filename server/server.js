@@ -42,6 +42,14 @@ app.use(cors({ origin(origin, callback) {
   if (!origin || allowedOrigins.has(origin)) return callback(null, true);
   return callback(null, false);
 } }));
+app.disable("x-powered-by");
+app.use((req,res,next)=>{
+  res.set({"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",
+    "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    "X-Frame-Options":"DENY"});
+  if (req.headers.authorization || req.path.startsWith("/api/auth/")) res.set("Cache-Control","private, no-store");
+  next();
+});
 app.use(express.json());
 
 app.use(healthRoutes);
@@ -64,11 +72,11 @@ app.get("/", (_req, res) => {
   res.send("Sarathi API Running 🚀");
 });
 
-app.get("/test-direct", (_req, res) => {
-  res.json({
-    success: true,
-    message: "direct route works",
-  });
+app.use((error,req,res,next)=>{
+  if (res.headersSent) return next(error);
+  const status = error.status === 413 ? 413 : error.status === 400 ? 400 : 500;
+  console.error("[request]", status, error.name);
+  res.status(status).json({error:status===500?"Request failed. Please retry.":"Invalid request."});
 });
 
 const PORT = process.env.PORT || 5000;

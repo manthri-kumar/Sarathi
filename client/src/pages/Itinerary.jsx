@@ -1,11 +1,13 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "../components/Navbar/Navbar";
 import Sidebar from "../components/Sidebar/Sidebar";
 import { createTripConfirmationNotification, createDraftSavedNotification } from "../services/notificationService";
 import { API_URL } from "../config";
 import { buildTripPayload } from "../services/tripPayload";
 import "./Itinerary.css";
+import QuoteBreakdown from "../components/ChatPanel/QuoteBreakdown";
+import { initialPreferences, draftStorageKey, orderedStops, plannerInput, persistentItinerary, reviseDay } from "../services/itineraryDraft";
 
 const API_BASE = API_URL;
 const GOOGLE_KEY = process.env.REACT_APP_GOOGLE_MAPS_KEY || "";
@@ -294,32 +296,54 @@ export default function Itinerary() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const touchStartX = useRef(0);
 
-  /* restore plan from localStorage on mount */
-  useEffect(() => {
-    const saved = localStorage.getItem("sarathiPlan");
-    if (saved) {
+  const [query] = useSearchParams();
+  const source = query.get("draft") ? "saved" : "trips";
+  const recordId = query.get("draft") || query.get("trip");
+  const [record,setRecord] = useState(null);
+  const [settings,setSettings] = useState(initialPreferences);
+  const [replacement,setReplacement] = useState(null);
+  const [saving,setSaving] = useState(false);
+  const [ready,setReady] = useState(false);
+  const pending = useRef();
+  const restored = useRef(false);
+  const updateSetting = e => setSettings(prev=>({...prev,[e.target.name]:e.target.type==="checkbox"?e.target.checked:e.target.value}));
+  useEffect(()=>{
+    const controller = new AbortController();
+    setReady(false); setRecord(null);
+    if (!recordId) {
       try {
-        const parsed = JSON.parse(saved);
-        const normalized = normalizePlan(parsed);
-        if (normalized) {
-          setPlan(normalized);
-        } else {
-          // Corrupted value (e.g. the literal string "null", a JSON array,
-          // or a bare string/number) — discard it so this browser self-heals
-          // instead of re-reading the same bad key on every future load.
-          localStorage.removeItem("sarathiPlan");
-        }
-      } catch {
-        // Malformed JSON — nothing to restore; clear it so it doesn't linger.
-        localStorage.removeItem("sarathiPlan");
-      }
+        const key = draftStorageKey();
+        const saved = key && localStorage.getItem(key);
+        if (saved) setPlan(normalizePlan(JSON.parse(saved)) || {});
+      } catch { setError("Your local draft could not be loaded."); }
+      setReady(true);
+    } else {
+      setPlan({}); setItinerary(null);
+      fetch(API_BASE+"/api/"+source+"/"+encodeURIComponent(recordId),{
+        headers:{Authorization:"Bearer "+localStorage.getItem("token")},signal:controller.signal,
+      }).then(async response=>{
+        if (!response.ok) throw new Error("This plan is unavailable for your account.");
+        const item = await response.json();
+        const next = orderedStops(item.places || []);
+        if (controller.signal.aborted) return;
+        const saved = item.itinerary;
+        setPlan(next); setCity(item.destination || ""); setTravellers(item.travellers || 1);
+        setBudget(item.budget ?? ""); setStartDate(item.startDate || ""); setEndDate(item.endDate || "");
+        setSettings({...initialPreferences,...saved?.settings}); setTransportMode(saved?.transportMode || "car");
+        setPace(saved?.pace || "standard"); setRecord(item);
+        restored.current = true;
+        setItinerary(Array.isArray(saved?.schedule) && saved.schedule.every(day=>Array.isArray(day?.slots)) ? saved : null);
+        setReady(true);
+      }).catch(error=>{if(!controller.signal.aborted) setError(error.message);});
     }
-  }, []);
-
-  /* persist plan to localStorage */
-  useEffect(() => {
-    localStorage.setItem("sarathiPlan", JSON.stringify(plan));
-  }, [plan]);
+    return ()=>controller.abort();
+  },[recordId,source]);
+  useEffect(()=>{
+    const key=draftStorageKey();
+    if (key && ready && !recordId) {
+      try { localStorage.setItem(key, JSON.stringify(plan)); } catch { setError("Save a draft to keep these stops."); }
+    }
+  },[plan,recordId,ready]);
 
   /* touch swipe for sidebar */
   const handleTouchStart = (e) => { touchStartX.current = e.touches[0].clientX; };
@@ -362,60 +386,69 @@ export default function Itinerary() {
 
   /* ── plan management ── */
   const addToPlan = useCallback((place) => {
-    setPlan((prev) => ({ ...prev, [place.id || place.placeId]: place }));
+    if (replacement) {
+      setPlan(prev => orderedStops(Object.values(prev).map(p=>(p.id||p.placeId)===replacement ? place : p)));
+      setReplacement(null);
+    } else setPlan((prev) => ({ ...prev, [place.id || place.placeId]: place }));
     setItinerary(null);
-  }, []);
+  }, [replacement]);
 
   const removeFromPlan = useCallback((id) => {
     setPlan((prev) => { const n = { ...prev }; delete n[id]; return n; });
     setItinerary(null);
   }, []);
 
-  useEffect(() => { setItinerary(null); }, [startDate, endDate, travellers, transportMode, pace, budget]);
+  useEffect(() => {
+    if (restored.current) restored.current=false;
+    else setItinerary(null);
+    setItinLoading(false);
+    return ()=>pending.current?.abort();
+  }, [startDate, endDate, travellers, transportMode, pace, budget, settings, city, plan]);
 
   const clearPlan = () => {
     setPlan({});
     setItinerary(null);
-    localStorage.removeItem("sarathiPlan");
+    setReplacement(null);
   };
 
   const planArray   = Object.values(plan || {});
   const planCount   = planArray.length;
 
   /* ── AI itinerary ── */
-  const generateItinerary = async () => {
+  const generateItinerary = async (dayNumber) => {
     if (!planCount) return;
-    setItinLoading(true);
+    pending.current?.abort();
+    const controller = pending.current = new AbortController();
+    setItinLoading(true); setError("");
     try {
       const res  = await fetch(`${API_BASE}/api/itinerary/optimize`, {
         method:  "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
-        body: JSON.stringify({
-          places:    planArray,
-          travellers,
-          startDate: startDate || null,
-          endDate:   endDate   || null,
-          transportMode,
-          preferences: { pace },
-          budget: budget === "" ? null : Number(budget),
-        }),
+        signal:controller.signal,
+        body: JSON.stringify(plannerInput({places:dayNumber ? reviseDay(itinerary,planArray,dayNumber) : planArray,
+          city,startDate,endDate,travellers,transportMode,pace,budget,settings:dayNumber ? {...settings,fixedOrder:true} : settings})),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      setItinerary(data);
+      if (!controller.signal.aborted) {
+        if (dayNumber) data.schedule = data.schedule.map(day=>day.day===dayNumber?day:itinerary.schedule.find(d=>d.day===day.day) || day);
+        setItinerary(data);
+      }
     } catch (err) {
-      alert("Could not generate itinerary: " + err.message);
+      if (!controller.signal.aborted) setError("Could not generate itinerary. " + err.message);
     } finally {
-      setItinLoading(false);
+      if (!controller.signal.aborted) setItinLoading(false);
     }
   };
 
   /* ── confirm & save ── */
   const handleConfirmTrip = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
       const token = localStorage.getItem("token");
       const payload = buildTripPayload({
-        itinerary,
+        itinerary:persistentItinerary(itinerary,settings,transportMode,pace),
         places: planArray,
         destination: city,
         travellers,
@@ -423,8 +456,10 @@ export default function Itinerary() {
         endDate,
         budget,
       });
-      const response = await fetch(`${API_BASE}/api/trips`, {
-        method:  "POST",
+      const editing = record && source==="trips";
+      if (editing) payload.name=record.name;
+      const response = await fetch(API_BASE+"/api/trips"+(editing ? "/"+record._id:""), {
+        method:editing ? "PUT":"POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload),
       });
@@ -433,24 +468,27 @@ export default function Itinerary() {
       clearPlan();
       navigate("/my-trips");
     } catch {
-      alert("Failed to save trip. Please try again.");
-    }
+      setError("Failed to save trip. Please try again.");
+    } finally {setSaving(false);}
   };
 
   const handleSaveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
       const token = localStorage.getItem("token");
-      const response = await fetch(`${API_BASE}/api/saved`, {
-        method: "POST",
+      const editing = record && source==="saved";
+      const response = await fetch(API_BASE+"/api/saved"+(editing ? "/"+record._id:""), {
+        method:editing ? "PUT":"POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ templateName: "Trip draft", places: planArray, travellers, startDate, endDate, itinerary }),
+        body: JSON.stringify({ templateName: editing ? record.templateName : (city || "Trip")+" draft", destination:city, budget, places:planArray, travellers, startDate, endDate, itinerary:persistentItinerary(itinerary,settings,transportMode,pace) }),
       });
       if (!response.ok) throw new Error("Draft could not be saved");
       createDraftSavedNotification();
-      alert("Draft saved! ✅");
+      navigate("/saved");
     } catch (error) {
-      alert(`Draft could not be saved: ${error.message}`);
-    }
+      setError("Draft could not be saved. Check the details or open your saved draft.");
+    } finally {setSaving(false);}
   };
 
   /* ── date display + duration (single source of truth) ── */
@@ -754,6 +792,26 @@ export default function Itinerary() {
                 )}
               </div>
 
+              <details className="journey-settings">
+                <summary>Journey, stay and accessibility</summary>
+                <label>Starting city<input name="origin" value={settings.origin} onChange={updateSetting}/></label>
+                <label><input type="checkbox" name="roundTrip" checked={settings.roundTrip} onChange={updateSetting}/> Return journey</label>
+                {settings.origin && <>
+                  <label>Outbound allowance in minutes<input type="number" min="1" name="outboundMinutes" value={settings.outboundMinutes} onChange={updateSetting}/></label>
+                  {settings.roundTrip && <label>Return allowance in minutes<input type="number" min="1" name="returnMinutes" value={settings.returnMinutes} onChange={updateSetting}/></label>}
+                </>}
+                <label>Accommodation<select name="hotelType" value={settings.hotelType} onChange={updateSetting}>
+                  <option value="none">No hotel</option><option value="budget">Budget</option><option value="standard">Standard</option><option value="luxury">Luxury</option>
+                </select></label>
+                {settings.hotelType!=="none" && <>
+                  <label>Rooms<input type="number" min="1" max={travellers} name="rooms" value={settings.rooms} onChange={updateSetting}/></label>
+                  <label>Check-in<input type="time" name="checkIn" value={settings.checkIn} onChange={updateSetting}/></label>
+                  <label>Check-out<input type="time" name="checkOut" value={settings.checkOut} onChange={updateSetting}/></label>
+                </>}
+                <label><input type="checkbox" name="wheelchair" checked={settings.wheelchair} onChange={updateSetting}/> Require confirmed wheelchair access</label>
+                <label><input type="checkbox" name="fixedOrder" checked={settings.fixedOrder} onChange={updateSetting}/> Prefer my stop order</label>
+              </details>
+              {replacement && <p role="status">Choose a new attraction from search results. <button onClick={()=>setReplacement(null)}>Cancel replacement</button></p>}
               {/* trip meta chips */}
               {(duration || travellers > 1) && (
                 <div className="plan-meta-chips">
@@ -802,6 +860,13 @@ export default function Itinerary() {
                         <div className="plan-item-addr">{p.address?.split(",")[1]?.trim() || ""}</div>
                         {p.note && <div className="plan-item-note">📝 {p.note}</div>}
                       </div>
+                      <div className="stop-controls">
+                        {[-1,1].map(delta=><button key={delta} aria-label={"Move "+p.name+(delta<0?" up":" down")} disabled={!planArray[i+delta]} onClick={()=>{
+                          const next=[...planArray]; [next[i],next[i+delta]]=[next[i+delta],next[i]];
+                          setPlan(orderedStops(next));setSettings({...settings,fixedOrder:true});
+                        }}>{delta<0?"↑":"↓"}</button>)}
+                        <button onClick={()=>setReplacement(p.id || p.placeId)}>Replace</button>
+                      </div>
                       <button
                         className="plan-item-remove"
                         onClick={() => removeFromPlan(p.id || p.placeId)}
@@ -818,13 +883,15 @@ export default function Itinerary() {
               {itinerary && (
                 <div className="itinerary-view">
                   <p role="status">{itinerary.feasibilityNote || "Visit times and opening hours have not been verified."}</p>
-                  {itinerary.pricing?.missing?.length > 0 && <p role="status">Current prices unavailable for {itinerary.pricing.missing.join(", ")}. Budget fit is unverified.</p>}
-                  {itinerary.budget?.status === "unverified" && <p>Budget fit is unverified because stop prices are unavailable.</p>}
+                  <button className="save-template-btn" onClick={()=>setItinerary(null)}>Edit stops</button>
+                  {itinerary.journeys?.map(j=><p key={j.key}>{j.from} → {j.to} · {j.minutes ? j.minutes+" min · "+(j.source==="traveller"?"your allowance":"route provider") : "Duration unavailable"}</p>)}
+                  <QuoteBreakdown pricing={itinerary.pricing}/>
                   {itinerary.schedule.map((day) => (
                     <div key={day.day} className="itin-day">
                       <div className="itin-day-label">
                         Day {day.day}{day.date ? ` · ${day.date}` : ""}
                       </div>
+                      {day.slots.length>1 && <button className="save-template-btn" disabled={itinLoading} onClick={()=>generateItinerary(day.day)}>Replan day {day.day}</button>}
                       {day.slots.map((slot, si) => (
                         <div key={si} className="itin-slot">
                           <span className="slot-time">{slot.time}</span>
@@ -848,19 +915,19 @@ export default function Itinerary() {
               <div className="plan-actions">
                 <button
                   className="ai-itin-btn"
-                  onClick={generateItinerary}
-                  disabled={!planCount || itinLoading}
+                  onClick={()=>generateItinerary()}
+                  disabled={!ready || !planCount || itinLoading}
                 >
                   {itinLoading ? <span className="btn-spinner" /> : "✨"} Suggest Visit Order
                 </button>
 
-                <button className="save-template-btn" onClick={handleSaveDraft} disabled={!planCount}>
-                  Save as Template
+                <button className="save-template-btn" onClick={handleSaveDraft} disabled={!ready || !planCount || saving || itinLoading}>
+                  {record && source==="saved"?"Update draft":"Save draft"}
                 </button>
 
                 {itinerary && (
-                  <button className="confirm-trip-btn" onClick={handleConfirmTrip}>
-                    Save Trip Plan
+                  <button className="confirm-trip-btn" onClick={handleConfirmTrip} disabled={saving || itinLoading || !ready}>
+                    {record && source==="trips"?"Update trip":"Save Trip Plan"}
                   </button>
                 )}
               </div>

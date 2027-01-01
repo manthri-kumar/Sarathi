@@ -13,13 +13,19 @@ const { Schema } = mongoose;
 
 const PlaceSchema = new Schema(
   {
+    id: String,
+    placeId: String,
+    note: String,
+    visitDurationMinutes: Number,
+    openingPeriods: { type: [Schema.Types.Mixed], default: undefined },
+    wheelchairAccessible: Boolean,
     name:    String,
     lat:     Number,
     lng:     Number,
     address: String,
     image:   String,
   },
-  { _id: false }
+  { _id: false, id: false, strict: false }
 );
 
 const SavedTripSchema = new Schema(

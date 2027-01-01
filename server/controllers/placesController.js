@@ -21,7 +21,7 @@ async function geocodeCity(city) {
     const loc = data.results?.[0]?.geometry?.location;
     return loc ? { lat: loc.lat, lng: loc.lng } : null;
   } catch (err) {
-    console.error("[geocodeCity]", err.message);
+    console.error("[geocodeCity]", err.name);
     return null;
   }
 }
@@ -77,6 +77,7 @@ function mapPlace(p, origin = null) {
     rating:      p.rating ?? null,
     reviewCount: p.user_ratings_total ?? null,
     openNow:     p.opening_hours?.open_now ?? null,
+    openingPeriods:p.opening_hours?.periods || null, wheelchairAccessible:p.wheelchair_accessible_entrance ?? null,
     image,
     lat:         p.geometry?.location?.lat ?? null,
     lng:         p.geometry?.location?.lng ?? null,
@@ -182,6 +183,8 @@ exports.getNearbyPlaces = async (req, res) => {
  * NO mock data. NO Kashmir fallback. Only real results.
  */
 exports.searchPlaces = async (req, res) => {
+  if (typeof req.query.city!=="string" || req.query.city.length>120 ||
+      (req.query.category!=null && typeof req.query.category!=="string")) return res.status(400).json({error:"Enter a city and category."});
   const city     = (req.query.city     || "").trim();
   const category = (req.query.category || "").trim().toLowerCase();
   const limit    = Math.min(Math.max(parseInt(req.query.limit, 10) || 12, 1), 20);
@@ -195,7 +198,6 @@ exports.searchPlaces = async (req, res) => {
     return res.status(500).json({ error: "Places API not configured" });
   }
 
-  console.log(`[searchPlaces] city="${city}" category="${category || "all"}"`);
 
   try {
     /* Step 1 — geocode the city ---------------------------------- */
@@ -203,7 +205,7 @@ exports.searchPlaces = async (req, res) => {
     if (!coords) {
       return res.status(404).json({ error: `Could not locate "${city}"` });
     }
-    console.log(`[searchPlaces] coords: ${coords.lat}, ${coords.lng}`);
+
 
     /* Step 2 — nearby tourist attractions ----------------------- */
     // Map user-friendly category filters to Google Places keywords
@@ -242,7 +244,7 @@ exports.searchPlaces = async (req, res) => {
     }
 
     let results = nearbyRes.data.results || [];
-    console.log(`[searchPlaces] nearbysearch returned ${results.length} results`);
+
 
     /* Step 3 — supplement with text search if needed ------------ */
     if (selectPlaces(results, category, coords, 20).length < 4) {
@@ -263,7 +265,7 @@ exports.searchPlaces = async (req, res) => {
       }
 
       const textResults = textRes.data.results || [];
-      console.log(`[searchPlaces] textsearch supplemented ${textResults.length} results`);
+
 
       // Merge, deduplicating by place_id
       const seen = new Set(results.map((r) => r.place_id));
@@ -278,11 +280,10 @@ exports.searchPlaces = async (req, res) => {
     /* Step 4 — filter, sort, map, return ----------------------- */
     const places = selectPlaces(results, category, coords, limit).map(({ place }) => mapPlace(place, coords));
 
-    console.log(`[searchPlaces] returning ${places.length} places for "${city}"`);
     return res.json(places);
 
   } catch (err) {
-    console.error("[searchPlaces] error:", err.message);
+    console.error("[searchPlaces] error:", err.name);
     return res.status(500).json({ error: "Failed to fetch places. Please try again." });
   }
 };
@@ -370,7 +371,7 @@ exports.getPlaceDetails = async (req, res) => {
 
     return res.json(detail);
   } catch (err) {
-    console.error("[getPlaceDetails] error:", err.message);
+    console.error("[getPlaceDetails] error:", err.name);
     return res.status(500).json({ error: "Failed to fetch place details." });
   }
 };

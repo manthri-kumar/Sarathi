@@ -116,3 +116,27 @@ button { touch-action: manipulation; }
   html { scroll-behavior: auto; }
   .trip-card, .saved-card { transition: none; }
 }
+.city-picks { margin:clamp(20px,4vw,48px) auto; padding:clamp(16px,2vw,28px); background:#151e1c; color:#eff8f3; border:1px solid #2b413b; border-radius:22px; }
+.city-picks :is(h2,h3,h4) {margin:0 0 12px; letter-spacing:-.025em}
+.city-picks form, .guide-grid {display:flex; gap:12px; flex-wrap:wrap; margin-block:16px 26px}
+.city-picks :is(input,select,button) {min-height:46px; min-width:0; flex:1 1 148px; border:1px solid #456059; border-radius:12px; background:#101816; color:#eef6f3; padding:10px 14px; font:inherit}
+.city-picks button {cursor:pointer}
+.city-picks button[type=submit] {color:#09231c; background:#6ce5b5; font-weight:650}
+.city-picks button:disabled {opacity:.6}
+.guide-grid article {flex:1 1 200px; min-width:0; border-left:2px solid #53d59b; padding:6px 14px}
+.guide-grid small {display:block; color:#adcdc2; margin-bottom:6px}
+.city-picks a,.trip-actions a {color:#85e8bd; text-underline-offset:4px; display:inline-flex; align-items:center; min-height:44px; margin-right:14px}
+@media(max-width:520px){.city-picks form {display:grid;grid-template-columns:minmax(0,1fr)}}
+.page-wait {min-height:100vh;display:grid;place-items:center;background:#0d1513;color:#e7f9f2}
+.qa-grid .qa-card .qa-title {display:block; overflow:visible; white-space:normal; line-height:1.35; overflow-wrap:anywhere; text-overflow:clip}
+.qa-grid .qa-card {min-height:148px; height:auto; border-color:#2d4a41; background:linear-gradient(155deg,#182c26,#131d1b)}
+.qa-grid .qa-card .qa-chip {color:#98e3c4; background:#1b302a; border-color:#325348; white-space:normal}
+.qa-grid .qa-card .qa-glow, .qa-grid .qa-card .qa-shimmer {display:none}
+:is(.trip-page,.day-page,.tdp-main,.journey-settings) input {color-scheme:dark}
+.trip-form-card label,.day-form-card label {color:#c5d8d1}
+.trip-form-card .trip-input,.day-form-card .day-input {min-width:0; font-size:1rem; min-height:48px; background:#101b18; color:#e7f4ef; border:1px solid #446056; border-radius:12px}
+:is(.trip-form-card,.day-form-card) input::placeholder {color:#99afa6;opacity:1}
+:is(.chat-panel,.trip-page,.day-page) button:focus-visible {outline:3px solid #92f3d3; outline-offset:2px}
+.chat-panel .chat-message-actions button {min-width:40px; min-height:40px}
+.chat-panel .action-chip {min-height:42px; color:#92ebc0}
+@media(max-width:520px){.qa-grid .qa-card .qa-header-row {flex-direction:column;align-items:flex-start;gap:8px} .qa-grid .qa-card {min-height:162px}}

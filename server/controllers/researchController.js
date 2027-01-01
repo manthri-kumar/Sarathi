@@ -46,7 +46,10 @@ const planBudget = (req, res) => {
     // A client-supplied classification or source ID is never provider evidence.
     const budget = calculateBudgetPlan({ budget: req.body.budget, travellers: req.body.travellers,
       expenses: manual.entries.map(item => ({ ...item, classification: "estimated" })) });
+    // There is no provider inventory on this manual-entry endpoint.
     budget.budgetStatus = "partial";
+    budget.remaining = budget.knownTotal = budget.groupTotal = budget.perPersonTotal = null;
+    for (const value of Object.values(budget.categories)) value.total = null;
     return res.json({ success: true, budget, manual });
   } catch {
     return res.status(400).json({ error: "Enter valid manual expenses in INR." });

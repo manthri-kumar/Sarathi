@@ -51,14 +51,14 @@ const MyTrips = () => {
       } else if (Array.isArray(res.data)) {
         list = res.data;
       } else {
-        console.error("[MyTrips] Unexpected /api/trips response shape:", res.data);
+
         setError("Something went wrong loading your trips. Please try again.");
         list = [];
       }
 
       setTrips(list);
     } catch (err) {
-      console.log(err);
+
       setTrips([]);
       const status = err.response?.status;
       if (status === 401 || status === 403) {
@@ -94,7 +94,7 @@ const MyTrips = () => {
 
       fetchTrips();
     } catch (error) {
-      console.log(error);
+
     }
   };
 
@@ -136,7 +136,7 @@ const MyTrips = () => {
       setEditingTrip(null);
       fetchTrips();
     } catch (error) {
-      console.log(error);
+
     }
   };
 
@@ -263,6 +263,7 @@ const MyTrips = () => {
                     )}
 
                     <div className="trip-actions">
+                      {trip.places?.length>0 && <a className="edit-btn" href={"/itinerary?trip="+encodeURIComponent(trip._id)}>Edit itinerary</a>}
 
                       <button
                         className="edit-btn"

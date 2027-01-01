@@ -76,6 +76,7 @@ const buildItinerary = async (trip) => {
     feasibilityNote: scheduled?.feasibilityNote || "No verified attractions were available to schedule.",
     unscheduled: scheduled?.unscheduled || [],
     pricing: await pricingForTrip(trip),
+    schedule: scheduled?.schedule || [],
     data: itinerary,
   };
 };

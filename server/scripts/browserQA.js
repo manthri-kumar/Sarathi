@@ -151,7 +151,7 @@ async function run() {
           return {overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),
             outside:!!rect && (rect.left < -1 || rect.right>innerWidth+1 || rect.bottom>innerHeight+1 || rect.top < -1),
             panelOverflow:panel ? panel.scrollWidth-panel.clientWidth : 0,
-            blank:!document.body.innerText.trim(), missingKeys:/\b(?:dashboard|profile|common|explore|nav|auth)\.\w+\b/.test(document.body.innerText)};
+            blank:!document.body.innerText.trim() || !!document.querySelector(".page-wait"), missingKeys:/\b(?:dashboard|profile|common|explore|nav|auth)\.\w+\b/.test(document.body.innerText)};
         });
         evidence.layouts.push({name,width,...item});
         if ([375,1280].includes(width)) await shot(name+"-"+width);
@@ -159,6 +159,10 @@ async function run() {
       await page.setViewportSize(size(1280));
     }
     await page.goto(base);
+    if (!live) {
+      await page.locator("#signup-tab").click();
+      await layouts("signup");
+    }
     await page.locator("#login-tab").click();
     await layouts("login");
     await page.locator('#auth-form-panel [aria-label="Email"]').fill(user.email);
@@ -290,6 +294,8 @@ async function run() {
     check("Archive, rename, resume, delete and ownership");
     stage = "trip and saved";
     const draft = {name:"Kerala trip",destination:"Alappuzha",travellers:2,places:[{name:"Alappuzha Beach"}],startDate:"2032-03-10",endDate:"2032-03-16",itinerary:{days:[{day:1,places:[{name:"Alappuzha Beach"}]}]}};
+    draft.places = [{name:"Alappuzha Beach",placeId:"fixture-beach",lat:9.49,lng:76.32},
+      {name:"Alappuzha Lighthouse",placeId:"fixture-light",lat:9.492,lng:76.321}];
     const trip = (await api(a,"trips","POST",draft,201)).trip;
     await api(b,"trips/"+trip._id,"PUT",{name:"changed"},404);
     await api(b,"trips/"+trip._id,"DELETE",undefined,404);
@@ -298,9 +304,50 @@ async function run() {
     assert.equal((await api(b,"saved")).length,0);
     assert.equal((await api(a,"trips")).trips[0].name,"Edited trip");
     assert.deepEqual((await api(a,"trips")).trips[0].itinerary,draft.itinerary);
+    await api(b,"saved/"+saved._id,"GET",undefined,404);
+    await api(b,"saved/"+saved._id,"PUT",{...draft,templateName:"changed"},404);
+    await api(b,"trips/"+trip._id,"GET",undefined,404);
+    stage="resume and replan";
+    await page.goto(base+"/saved");
+    await page.getByRole("link",{name:"Resume draft"}).first().click();
+    await page.locator(".plan-item").nth(1).waitFor();
+    await btn("Move Alappuzha Lighthouse up").click();
+    await page.locator(".journey-settings summary").click();
+    await page.getByLabel("Starting city").fill("Kochi");
+    await page.getByLabel("Outbound allowance in minutes").fill("90");
+    await page.getByLabel("Return allowance in minutes").fill("100");
+    await btn(/Suggest Visit Order/).click();
+    await page.locator(".itin-slot").first().waitFor();
+    assert.equal(await page.locator(".itin-slot").count(),2);
+    await shot("itinerary-replanned");
+    await btn("Update draft").click();
+    await page.waitForURL("**/saved");
+    const reopened = await api(a,"saved/"+saved._id);
+    assert.equal(reopened.places[0].placeId,"fixture-light");
+    assert.equal(reopened.itinerary.journeys[1].minutes,100);
+    assert(!reopened.itinerary.pricing);
+    check("Resume draft, reorder, reserve journey times, generate, update and reopen");
+    stage="budget discovery";
+    await page.setViewportSize(size(375));
+    await page.goto(base+"/trip-planner");
+    await page.locator(".budget-mode").getByText("Find destinations").click();
+    for (const [key,value] of Object.entries({origin:"Visakhapatnam",days:"3",travellers:"2",budget:"6000"}))
+      await page.locator("#trip-"+key).fill(value);
+    await page.locator("button.generate-btn").first().click();
+    await btn("Choose Araku Valley").waitFor();
+    assert.equal(await page.locator(".budget-choice").count(),3);
+    assert(!/within budget/i.test(await page.locator(".budget-card").innerText()));
+    await page.locator(".budget-card").scrollIntoViewIfNeeded();
+    await shot("budget-ideas");
+    await btn("Choose Araku Valley").click();
+    await btn("Plan visits").click();
+    await page.getByText("Travel prices",{exact:true}).waitFor({timeout:25000});
+    assert(/unverified/.test(await page.locator(".summary-costs").first().innerText()));
+    check("Mobile budget discovery, choose destination, incomplete prices");
     for (const route of ["dashboard","explore","trip-planner","day-planner","itinerary","temples","temples/qa-unavailable","my-trips","saved","profile"]) {
       stage = "layout "+route;
       await page.goto(base+"/"+route);
+      await page.locator(".page-wait").waitFor({state:"detached"});
       await page.waitForTimeout(450);
       assert(new URL(page.url()).pathname==="/"+route);
       await layouts(route.replace("/qa-unavailable","-detail"));
@@ -322,8 +369,9 @@ async function run() {
     const issues = evidence.layouts.filter(x => x.blank || x.outside || x.missingKeys || x.overflow || x.panelOverflow);
     console.log("layout checks",evidence.layouts.length,"issues",issues.slice(0,10), "errors",evidence.errors);
     assert.equal(issues.length+evidence.errors.length,0);
+    check("Layout verification passed");
   } finally {
-    fs.writeFileSync(path.join(out, evidence.checks.at(-1)?.startsWith(live ? "Live Groq" : "Account recovery") ? "results.json" : "incomplete.json"),JSON.stringify(evidence,null,2)+"\n");
+    fs.writeFileSync(path.join(out, evidence.checks.at(-1)?.startsWith(live ? "Live Groq" : "Layout verification") ? "results.json" : "incomplete.json"),JSON.stringify(evidence,null,2)+"\n");
     await browser?.close();
     server.closeAllConnections();
     server.close();

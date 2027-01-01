@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar/Navbar";
 import Cards from "../components/Cards/Cards";
 import ChatPanel from "../components/ChatPanel/ChatPanel";
 import Hero from "../components/Hero/Hero";
-import PlacesSection from "../components/PlacesSection/PlacesSection";
+import DestinationPicks from "../components/PlacesSection/DestinationPicks";
 import RecommendedPlaces from "../components/PlacesSection/RecommendedPlaces";
 import { useTranslation } from "react-i18next";
 
@@ -49,15 +49,7 @@ const Dashboard = () => {
 
   /* ================= LOCATION ================= */
   /* ================= LOCATION ================= */
-useEffect(() => {
-
-  const savedCity =
-    localStorage.getItem("city");
-
-  if (savedCity) {
-    setCity(savedCity);
-  }
-
+const findNearby = () => {
   if (!navigator.geolocation) {
     setLocationError("Location is unavailable in this browser. You can still search destinations manually.");
     return;
@@ -78,16 +70,6 @@ useEffect(() => {
 });
 
       setLocationError("");
-
-      localStorage.setItem(
-        "lat",
-        latitude
-      );
-
-      localStorage.setItem(
-        "lng",
-        longitude
-      );
 
       try {
 
@@ -144,11 +126,6 @@ useEffect(() => {
 
         if (detectedCity) {
 
-          localStorage.setItem(
-            "city",
-            detectedCity
-          );
-
           setCity(
             detectedCity
           );
@@ -167,7 +144,7 @@ useEffect(() => {
 
   );
 
-}, []);
+};
 
   /* ================= TOUCH ================= */
 
@@ -254,9 +231,7 @@ useEffect(() => {
                 </span>
               </>
             ) : (
-              t(
-                "detectingLocation"
-              )
+              "Choose a city to start exploring."
             )}
 
           </p>
@@ -282,17 +257,15 @@ useEffect(() => {
   userLocation={userLocation}
 />
 
-{/* Most Popular Places */}
-<PlacesSection
-  title={t("popularPlaces")}
-/>
+{/* Manual city search works with location turned off. */}
+<DestinationPicks findNearby={findNearby} city={city} />
 
       </div>
 
       {/* Chat Panel */}
 
       {openChat && (
-        <ChatPanel
+        <ChatPanel location={{...userLocation,city}}
           closeChat={() =>
             setOpenChat(false)
           }

@@ -27,20 +27,17 @@ const release = ref => {
   controller?.abort();
 };
 
-function requestBody(text, temple, revision, replaceTurnId, language) {
+function requestBody(text, temple, revision, replaceTurnId, language, location) {
   if (temple) return {
-    message: text, language, templeName: temple.name, placeId: temple.placeId || temple.id || null,
-    address: temple.address || "", lat: temple.lat ?? null, lng: temple.lng ?? null,
-    rating: temple.rating || null, openNow: temple.openNow ?? null,
-    deity: temple.deity || null, enriched: temple.enriched || null,
+    message: text, language, placeId: temple.placeId || temple.id || null,
   };
   return {
     message: text, requestId: newId(), revision, replaceTurnId,
-    lat: localStorage.getItem("lat"), lng: localStorage.getItem("lng"), city: localStorage.getItem("city"),
+    lat: location?.lat, lng: location?.lng, city:location?.city,
   };
 }
 
-export function useChatThread(temple) {
+export function useChatThread(temple, location) {
   const [messages, setMessages] = useState(() => [greeting(temple?.name)]);
   const [pending, setPending] = useState(null);
   const [failed, setFailed] = useState(null);
@@ -137,7 +134,7 @@ export function useChatThread(temple) {
 
   const send = async (text, replaceTurnId, retry) => {
     if (active.current || needsReload || !text.trim() || text.length > 2000) return;
-    const payload = retry || requestBody(text.trim(), temple, revision.current, replaceTurnId, language.current);
+    const payload = retry || requestBody(text.trim(), temple, revision.current, replaceTurnId, language.current, location);
     const index = replaceTurnId ? messages.findIndex(m => m.turnId === replaceTurnId && m.sender === "user") : messages.length;
     if (index < 0) return;
     const question = { id: newId(), text: payload.message, sender: "user" };
