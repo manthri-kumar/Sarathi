@@ -4,6 +4,7 @@ import Navbar from "../components/Navbar/Navbar";
 import Cards from "../components/Cards/Cards";
 import ChatPanel from "../components/ChatPanel/ChatPanel";
 import Hero from "../components/Hero/Hero";
+import { API_URL } from "../config";
 import DestinationPicks from "../components/PlacesSection/DestinationPicks";
 import RecommendedPlaces from "../components/PlacesSection/RecommendedPlaces";
 import { useTranslation } from "react-i18next";
@@ -33,6 +34,16 @@ const Dashboard = () => {
   const { t } = useTranslation();
 
   /* ================= USER ================= */
+  useEffect(()=>{
+    const key="sarathi:countReturn";
+    const previous=localStorage.getItem(key);
+    const today=new Date().toISOString().slice(0,10);
+    if (previous && previous!==today) {
+      localStorage.setItem(key,today);
+      fetch(API_URL+"/api/feedback/return",{method:"POST",
+        headers:{Authorization:"Bearer "+localStorage.getItem("token")}}).catch(()=>{});
+    }
+  },[]);
   useEffect(() => {
     const user = JSON.parse(
       localStorage.getItem("user")

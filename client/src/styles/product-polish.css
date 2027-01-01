@@ -140,3 +140,7 @@ button { touch-action: manipulation; }
 .chat-panel .chat-message-actions button {min-width:40px; min-height:40px}
 .chat-panel .action-chip {min-height:42px; color:#92ebc0}
 @media(max-width:520px){.qa-grid .qa-card .qa-header-row {flex-direction:column;align-items:flex-start;gap:8px} .qa-grid .qa-card {min-height:162px}}
+.report-issue {font-size:.875rem; color:#bad2c9; margin:8px 0; overflow-wrap:anywhere}
+.report-issue summary {cursor:pointer; width:fit-content; padding-block:10px; border:none; color:#a5cdbd}
+.report-issue :is(button,select){max-width:100%;background:#213f35;color:#e5fff2;border:1px solid #558874;border-radius:10px;min-height:44px;padding:8px;margin:4px}
+.report-issue p {margin:.5rem 0;line-height:1.5}

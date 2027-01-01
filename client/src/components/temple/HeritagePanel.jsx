@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import ReportIssue from "../ReportIssue";
 
 const headings = {
   en: {historical:"Historical account", tradition:"Religious tradition", disputed:"Disputed account", operational:"Visitor information", reference:"Supplementary source", listen:"Listen to the original passage", stop:"Stop narration", empty:"No matching source passage was found for this temple."},
@@ -44,6 +45,7 @@ export default function HeritagePanel({ enriched, tab, loading, name, failed }) 
     {claims.map((claim,index) => <article key={index}>
       <h3 lang={language}>{labels[claim.claimType]}{claim.uncertainty && " · "+labels.reference}</h3>
       <p>{claim.text}</p>
+      <ReportIssue area="history" source={evidence.sources.find(doc=>claim.supportingSourceIds.includes(doc.sourceId))}/>
       {evidence.sources.filter(doc => claim.supportingSourceIds.includes(doc.sourceId) && /^https:\/\//i.test(doc.url)).map(doc =>
         <p key={doc.sourceId}><a target="_blank" rel="noreferrer" href={doc.url}>{doc.domain} ↗</a> · Retrieved {new Date(doc.retrievedAt).toLocaleDateString()}</p>)}
       {synth && window.SpeechSynthesisUtterance && <button type="button" onClick={()=>narrate(claim.text,index)}>{reading===index?labels.stop:labels.listen}</button>}

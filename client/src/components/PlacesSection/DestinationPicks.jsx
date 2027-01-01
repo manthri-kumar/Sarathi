@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../../config";
 import PlacesSection from "./PlacesSection";
+import ReportIssue from "../ReportIssue";
 
 const guides = [
   ["Madurai","Meenakshi Temple","https://madurai.nic.in/tourist-place/sri-meenakshi-sundareswarar-temple/"],
@@ -55,5 +56,6 @@ export default function DestinationPicks({findNearby,city}) {
       <a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(name+", "+town)} rel="noreferrer" target="_blank">Map ↗</a>
     </article>)}</div>
     <a href="/trip-planner">Explore weekend trips by budget →</a>
+    <ReportIssue area="recommendation" />
   </section>;
 }

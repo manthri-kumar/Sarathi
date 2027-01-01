@@ -51,6 +51,8 @@ app.use((req,res,next)=>{
   next();
 });
 app.use(express.json());
+app.use(require("./services/productSignals").recordOutcome);
+app.use("/api/feedback",require("./routes/feedback"));
 
 app.use(healthRoutes);
 app.use("/api/auth", authRoutes);

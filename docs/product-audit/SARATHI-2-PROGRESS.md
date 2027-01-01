@@ -54,3 +54,11 @@ Added separate arrival and return durations, check-in/out, accessibility, stop o
 ## P2 browser and evaluation milestone
 
 The extended harness verified draft resume, reordering, city travel allowances, mobile budget suggestions and a missing-price result. A lazy chunk failed on Explore in this run. The route is now loaded with the dashboard and route errors have a recovery screen. Rebuild and rerun before release. The first 240-case offline benchmark passed its service expectations. The paired subset tests generated document fixtures and does not measure live-provider correctness.
+
+## P2 privacy and corrections
+
+Implemented allowlisted issue categories and reasons, optional public historical document references, 90-day TTL indexes, an operator review CLI, aggregate outcome counters and opt-in device return counts. No submitted chat, note, raw location or user ID belongs to a report. Current counters measure events rather than unique people. Four focused security and reporting tests passed. The previous implementation checkpoint is 7b1d32b.
+
+## P2 verification
+
+The Explore recovery change passed the repeated 104 layout checks across 8 widths, with no page errors. Authenticated feedback, reordering, rescheduling, draft and confirmed trip changes, ownership and recovery passed in the existing browser harness. Milestone suites passed 144 backend and 38 frontend tests. Live Google, routing, real mail and booking suppliers remain unverified.

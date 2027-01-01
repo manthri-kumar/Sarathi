@@ -282,12 +282,12 @@ useEffect(() => {
                   </strong>
                 </div>
 
-                <div>
-                  🕒 Last Login
-                  <strong>
-                    Today
-                  </strong>
-                </div>
+                <label>
+                  <input type="checkbox" defaultChecked={!!localStorage.getItem("sarathi:countReturn")}
+                    onChange={e=>e.target.checked ? localStorage.setItem("sarathi:countReturn",new Date().toISOString().slice(0,10))
+                      : localStorage.removeItem("sarathi:countReturn")}/>
+                  Count return visits from this browser. Only daily totals are kept.
+                </label>
 
               </div>
 

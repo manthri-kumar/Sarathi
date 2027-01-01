@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Check, Copy, Pencil, RotateCcw, Square, ThumbsDown,
 import "./ChatPanel.css";
 import MessageFormatter from "./MessageFormatter";
 import ChatCards from "./ChatCards";
+import ReportIssue from "../ReportIssue";
 import { useChatThread } from "./useChatThread";
 
 const TEMPLE_QUICK_ACTIONS = [
@@ -197,6 +198,7 @@ function ChatThread({ closeChat, templeContext, location }) {
                       </div>}
                     </div>}
                     {msg.type && <ChatCards msg={msg} sendMessage={sendMessage} latest={latest && !locked} />}
+                    {bot && latest && !msg.welcome && !locked && <ReportIssue area="chat" />}
                   </div>
 
                   {!bot && msg.turnId && <div className="chat-message-actions">

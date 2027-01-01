@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./TripPlanner.css";
 import QuoteBreakdown from "../components/ChatPanel/QuoteBreakdown";
+import ReportIssue from "../components/ReportIssue";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
 import { API_URL } from "../config";
@@ -300,6 +301,7 @@ export default function TripPlanner() {
 
       {comparison && <div className="budget-card">
         <h2>Trip options</h2>
+        <ReportIssue area="pricing"/>
         {!comparison.comparisons.length && <p role="status">We don’t have suggestions from this city yet. Add a destination to compare.</p>}
         {comparison.manual?.entries.map((entry,i)=><p key={i}>Your expense · {entry.label} · ₹{entry.total.toLocaleString("en-IN")} (excluded from quotes)</p>)}
         {comparison.comparisons.map(({request,pricing},index)=><article className="budget-choice" key={index}>
@@ -312,6 +314,7 @@ export default function TripPlanner() {
       {result?.pricing && <div className="budget-card"><h2>Travel prices</h2>
         {result.warning && <p>{result.warning}</p>}
         <QuoteBreakdown pricing={result.pricing}/>
+        <ReportIssue area="pricing"/>
       </div>}
 
       {result?.research && (

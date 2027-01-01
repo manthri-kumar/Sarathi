@@ -54,6 +54,8 @@ async function run() {
     const mailbox = new Map();
     require("../services/mailer").sendOtpEmail = async (to,otp) => mailbox.set(to,String(otp));
     app.use(express.json({limit:"250kb"}));
+    app.use(require("../services/productSignals").recordOutcome);
+    app.use("/api/feedback",require("../routes/feedback"));
     if (!live) app.post("/openai/v1/chat/completions", (req,res) => {
       if (!req.body.stream) return res.json({choices:[{message:{content:"{}"}}]});
       streams++;
@@ -174,6 +176,11 @@ async function run() {
     await api(a,"auth/profile","PUT",{username:"Traveler QA"});
     assert.equal((await api(a,"auth/profile")).user.username,"Traveler QA");
     check("Browser login and profile update");
+    await api(a,"feedback","POST",{area:"chat",reason:"incorrect",text:"must not be accepted"},400);
+    const receipt=await api(a,"feedback","POST",{area:"history",reason:"unsupported"},201);
+    const report=await require("../services/productSignals").Report.findById(receipt.reference).lean();
+    assert(report && !report.userId && !report.text && report.status==="new");
+    check("Report rejects free text and stores no account ID");
     const chat = async () => {
       await btn(/Chat with Sarathi/i).first().click();
       await page.locator('[aria-label="New chat"]:enabled').waitFor();
