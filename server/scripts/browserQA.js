@@ -15,8 +15,8 @@ const express = require("express");
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const live = process.argv.includes("--live");
 const pass = process.argv.includes("--before") ? "before" : live ? "provider" : "after";
-const out = path.resolve(__dirname,"../../docs/product-audit/browser",pass);
-const build = path.resolve(__dirname,"../build/chat-e2e");
+const out = process.env.SARATHI_QA_OUT || path.resolve(__dirname,"../../docs/product-audit/browser",pass);
+const build = process.env.SARATHI_QA_BUILD || path.resolve(__dirname,"../build/chat-e2e");
 const random = () => randomBytes(32).toString("hex");
 const bind = async server => {
   server.listen(0, "127.0.0.1");
@@ -213,6 +213,21 @@ async function run() {
     const state = () => api(a,"chat/session/me");
     stage = "open chat";
     await chat();
+    if (process.argv.includes("--workspace")) {
+      await shot("chat-compact-1280");
+      await btn("Expand chat").click();
+      await btn("Conversation history").click();
+      await page.getByLabel("Previous conversations").waitFor();
+      assert(await page.getByLabel("Message Sarathi").isVisible());
+      await shot("chat-expanded-1280");
+      await btn("Conversation history").click();
+      await btn("Return to compact chat").click();
+      await page.setViewportSize(size(375));
+      assert(await page.getByLabel("Message Sarathi").isVisible());
+      await shot("chat-mobile-375");
+      await page.setViewportSize(size(1280));
+      check("Expanded desktop chat, compact drawer and mobile composer");
+    }
     const pack = "Give three practical packing tips for visiting Kochi during the monsoon, one per line.";
     if (live) {
       for (const [locale,q] of [["en",pack],["hi","कोच्चि में बारिश में यात्रा के लिए क्या पैक करूँ?"],["te","వర్షంలో కొచ్చికి ప్రయాణానికి ఏమి తీసుకెళ్లాలి?"]]) {

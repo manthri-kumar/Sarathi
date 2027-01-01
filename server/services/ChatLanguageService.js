@@ -165,6 +165,38 @@ function prepareTurn(s, original) {
   const current = s.trip || {};
   const active = Boolean(s.step || current.destination || current.source);
 
+  // Resolve acceptance against this thread's stored proposal before interpreting
+  // it as an answer to a wizard question or as a new destination.
+  if (/^(?:(?:ok(?:ay)?|yes|sure)[, ]+(?:then )?)?(?:continue(?: with (?:that|this)(?: (?:plan|itinerary))?)?|go ahead(?: with (?:that|this))?|let's do (?:that|it)|that one|sounds good)[.!।]?$/iu.test(text)
+      || /^(?:ठीक है[, ]*(?:इसी|उसी) (?:योजना|प्लान) के साथ आगे बढ़ो|(?:సరే[, ]*)?(?:అదే|ఆ) (?:ప్లాన్|ప్రణాళిక)తో కొనసాగించండి|(?:సరే[, ]*)?దానితో కొనసాగించండి)[.!।]?$/u.test(text)) {
+    const options = [...new Set(Array.isArray(current.destinationIdeas) ? current.destinationIdeas : [])];
+    const last = (s.transcript?.length ? s.transcript : s.history)?.at(-1);
+    // Older threads may only have a single recommendation in the saved reply.
+    // Require an explicit proposal sentence before recovering it as a draft.
+    const proposal = last?.role === "assistant" && typeof last.content === "string" &&
+      parseNumbers(normalized(last.content.replace(/\*\*/g, ""))).match(
+        /(?:^|\n)(?:I recommend|I'd suggest|I suggest) (?:a )?(\d{1,2})[- ]day (?:trip|itinerary) (?:to|in) ([\p{L}\p{M} .'-]{2,70})(?=[.!?]|$)/iu);
+    const destination = current.destination || current.suggestedDestination || (options.length === 1 ? options[0] : "")
+      || (!options.length && proposal ? city(proposal[2]) : "");
+    if (!destination) {
+      if (!options.length) return normal;
+      return answer(say("Which option should I use? Reply with its name or number.",
+        "कौन सा विकल्प चुनूँ? उसका नाम या नंबर बताएं।", "ఏ ఎంపికను ఉపయోగించాలి? పేరు లేదా సంఖ్య చెప్పండి."));
+    }
+    s.trip = current;
+    if (!current.days && proposal && city(proposal[2]) === destination && Number(proposal[1]) >= 1 && Number(proposal[1]) <= 14) {
+      current.days = Number(proposal[1]);
+      if (current.startDate) Object.assign(current, tripDates(current.startDate,current.days) || {});
+    }
+    if (current.destination !== destination) {
+      Object.assign(current, { destination, itinerary: null, distanceKm: null, travelTime: null, selectedPlaces: [] });
+      delete current.destinationIdeas;
+      delete current.suggestedDestination;
+    }
+    s.activeCity = s.conversationCity = destination;
+    return { raw: text, continuePlan: Boolean(current.source && current.days), advance: true };
+  }
+
   if (/^(?:नमस्ते|नमस्कार|హాయ్|నమస్కారం)[!।]?$/u.test(text)) {
     return answer(say("Where would you like to go?", "नमस्ते! आप कहाँ जाना चाहेंगे?", "నమస్కారం! మీరు ఎక్కడికి వెళ్లాలనుకుంటున్నారు?"));
   }
@@ -193,11 +225,14 @@ function prepareTurn(s, original) {
       /^(?:how much|what|can i|will|is |are |show|list|where|compare|find|check|tell me|why|how many|should i|क्या|कितना|ఎంత)/i.test(text))) return normal;
 
   const patch = newTrip ? route : {};
+  const extraDays = !newTrip && Number.isInteger(current.days) && input.match(
+    /^(?:please )?(?:add (\d+) (?:more )?days?|(?:make it )?(\d+) more days?|(?:add )?(\d+) और दिन(?: जोड़ो| बढ़ाओ)|(?:ఇంకా )?(\d+) రోజులు (?:జోడించండి|పెంచండి))[.!।]?$/iu);
   const dates = input.match(/\b\d{4}-\d{2}-\d{2}\b/g) || [];
   const count = input.match(/(?:^|[^\d.,-])(\d+)[ -]*(?:days?\b|weeks?\b|दिन|हफ्त|सप्ताह|రోజు|వార|rojulu\b|din\b)/iu);
   const group = input.match(/(?:^|[^\d.,-])(\d+)[ -]*(?:people\b|persons?\b|adults?\b|travell?ers?\b|members?\b|लोग|यात्री|व्यक्ति|మంది|ప్రయాణికు|log\b|mandi\b)/iu)
     || input.match(/(?:travell?ers?|people|यात्री|ప్రయాణికులు)\s*(?:to|:|=)?\s*(\d+)(?![\d.,])/iu);
-  if (count) patch.days = Number(count[1]) * (/week|हफ्त|सप्ताह|వార/i.test(count[0]) ? 7 : 1);
+  if (extraDays) patch.days = current.days + Number(extraDays.slice(1).find(Boolean));
+  else if (count) patch.days = Number(count[1]) * (/week|हफ्त|सप्ताह|వార/i.test(count[0]) ? 7 : 1);
   if (group) patch.travellers = Number(group[1]);
   if (!group && /ఇద్దరు|ముగ్గురు|నలుగురు|ఐదుగురు|ఆరుగురు|ఏడుగురు/u.test(text))
     patch.travellers = countMap.get(text.match(/ఇద్దరు|ముగ్గురు|నలుగురు|ఐదుగురు|ఆరుగురు|ఏడుగురు/u)[0]);

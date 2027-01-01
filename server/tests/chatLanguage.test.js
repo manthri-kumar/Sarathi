@@ -5,6 +5,39 @@ const assert = require("node:assert/strict");
 const { prepareTurn, localizeResponse } = require("../services/ChatLanguageService");
 const { makeSuggestions } = require("../services/ChatSuggestionService");
 
+test("accepting the proposed four-day Araku Valley itinerary keeps the original trip details", () => {
+  for (const [message, language] of [
+    ["ok then continue with that","en"],
+    ["ठीक है, उसी योजना के साथ आगे बढ़ो","hi"],
+    ["సరే, అదే ప్రణాళికతో కొనసాగించండి","te"],
+  ]) {
+    const session={step:"destination",trip:{source:"Visakhapatnam",days:4,travellers:2,budget:6000,suggestedDestination:"Araku Valley"}};
+    assert.equal(prepareTurn(session,message).continuePlan,true);
+    assert.equal(session.language,language);
+    assert.equal(session.trip.destination,"Araku Valley");
+    assert.equal(session.trip.source,"Visakhapatnam");
+    assert.equal(session.trip.days,4);
+    assert.equal(session.trip.travellers,2);
+    assert.equal(session.trip.budget,6000);
+  }
+});
+
+test("older conversations recover a single explicit proposal and keep the accepted duration", () => {
+  const session={step:"days",trip:{source:"Visakhapatnam"},transcript:[
+    {role:"assistant",content:"I recommend a **four-day trip to Araku Valley**."},
+  ]};
+  assert.equal(prepareTurn(session,"ok then continue with that").continuePlan,true);
+  assert.equal(session.trip.days,4);
+  assert.equal(session.trip.destination,"Araku Valley");
+});
+
+test("adding one more day extends the accepted itinerary and recalculates its end date", () => {
+  const session={step:"completed",trip:{source:"Visakhapatnam",destination:"Araku Valley",days:4,
+    startDate:"2032-03-10",endDate:"2032-03-13",budget:6000}};
+  prepareTurn(session,"Add one more day.");
+  assert.deepEqual([session.trip.days,session.trip.endDate,session.trip.budget],[5,"2032-03-14",6000]);
+});
+
 const plan = "Plan a seven-day trip from Kochi to Alappuzha for two people under ₹10,000";
 const itinerary = () => ({
   step: "completed",
@@ -137,4 +170,23 @@ test("authenticated chat handler stores original multilingual input and preserve
   assert.equal(result.summary.transportDetails.klass, "Sleeper");
   assert.equal(result.language, "te");
   assert.equal(s.transcript[2].content, "बजट ₹६,००० कर दो");
+});
+
+test("accepting Araku Valley returns four days even during a Places outage", async t => {
+  const Session = require("../models/ChatSession");
+  const router = require("../routes/chat");
+  const session = new Session({userId:"accept-test",step:"days",trip:{source:"Visakhapatnam",travellers:2,budget:6000},
+    transcript:[{role:"assistant",content:"I recommend a four-day trip to Araku Valley."}]});
+  t.mock.method(Session,"findOne",async()=>session);
+  t.mock.method(session,"save",async()=>session);
+  const route=router.stack.find(layer=>layer.route?.path==="/" && layer.route.methods.post).route.stack.at(-1).handle;
+  const result=await route({user:{id:"accept-test"},body:{message:"ok then continue with that"}},{
+    json(body){return body;},status(code){assert.fail("Unexpected status "+code);},
+  });
+  assert.equal(result.type,"itinerary");
+  assert.deepEqual(result.data.map(day=>day.day),[1,2,3,4]);
+  assert.equal(result.meta.from,"Visakhapatnam");
+  assert.equal(result.meta.to,"Araku Valley");
+  assert.equal(result.feasibility,"unavailable");
+  assert.equal(result.pricing.completeTotal,null);
 });

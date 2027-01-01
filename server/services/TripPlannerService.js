@@ -2,6 +2,7 @@ const axios = require("axios");
 const { transportPreferences, pricingForTrip } = require("./BudgetService");
 const { selectPlaces } = require("./discoveryClassification");
 const { scheduleTrip } = require("./itinerary/ScheduleService");
+const { journeyTimes } = require("./itinerary/JourneyTimes");
 const { photoProxyUrl } = require("./placePhotoService");
 const getBestTime = (name = "") => {
   name = name.toLowerCase();
@@ -58,22 +59,33 @@ const buildItinerary = async (trip) => {
   const seen = new Set(selected.map((p) => p.placeId).filter(Boolean));
   places = [...selected, ...places.filter((p) => !p.placeId || !seen.has(p.placeId))].slice(0, 12);
 
-  const scheduled = places.length ? scheduleTrip({ places, days: Math.min(14, Number(days) || 1),
+  const dayCount = Math.min(14, Number(days) || 1);
+  const journeys = places.length && trip.transport
+    ? await journeyTimes({origin:source,destination,transportMode:trip.transport,roundTrip:trip.roundTrip !== false})
+    : [];
+  const timing = Object.fromEntries(journeys.filter(leg => leg.minutes).map(leg => [leg.key,leg.minutes]));
+  const outbound = journeys.find(leg => leg.key === "outboundMinutes" && leg.minutes && leg.km);
+  const missingJourney = source && destination && source.toLowerCase() !== destination.toLowerCase()
+    && (!journeys.length || journeys.some(leg => !leg.minutes));
+  const scheduled = places.length ? scheduleTrip({ places, days: dayCount,
     startDate: trip.startDate, endDate: trip.endDate, travellers, transportMode: ["car", "bus", "train", "bike"].includes(trip.transport) ? trip.transport : "car",
-    budget: budget || null, preferences: trip.preferences || {} }) : null;
+    budget: budget || null, preferences: trip.preferences || {}, ...timing }) : null;
   const itinerary = scheduled ? scheduled.schedule.map((day) => ({ day: day.day, date: day.date,
     schedule: day.slots.map((slot) => ({ time: `${slot.start}–${slot.end}`, place: slot.place,
-      bestTime: slot.timingNote, visitDuration: slot.duration, travelMinutes: slot.travelMinutes })) })) : [];
+      bestTime: slot.timingNote, visitDuration: slot.duration, travelMinutes: slot.travelMinutes })) }))
+    : Array.from({length:dayCount}, (_, index) => ({day:index+1,schedule:[]}));
 
   return {
     type: "itinerary",
     meta: { from: source, to: destination, travellers, days, tripType, transport: trip.transport },
-    route: trip.distanceKm
-      ? { distanceKm: trip.distanceKm, duration: trip.travelTime, from: source, to: destination }
+    route: outbound
+      ? { distanceKm: outbound.km, duration: `${outbound.minutes} min`, from: source, to: destination }
       : null,
     transportDetails: transportPreferences(trip),
-    feasibility: scheduled?.feasibility || "unavailable",
-    feasibilityNote: scheduled?.feasibilityNote || "No verified attractions were available to schedule.",
+    feasibility: scheduled ? (missingJourney ? "incomplete" : scheduled.feasibility) : "unavailable",
+    feasibilityNote: scheduled
+      ? (missingJourney ? "Suggested local visits. Arrival or return times still need confirmation." : scheduled.feasibilityNote)
+      : "No verified attractions were available to schedule.",
     unscheduled: scheduled?.unscheduled || [],
     pricing: await pricingForTrip(trip),
     schedule: scheduled?.schedule || [],

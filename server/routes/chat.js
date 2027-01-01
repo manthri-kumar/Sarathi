@@ -77,6 +77,17 @@ const advance = async (s, prefix = "") => {
   return { reply: prefix + C.QUESTION[s.step], plannerStep: s.step };
 };
 
+const continueItinerary = async (session) => {
+  const trip = session.trip;
+  const payload = await C.Planner.buildItinerary(trip);
+  if (payload.data.some(day => day.schedule.length)) {
+    session.trip.itinerary = { ...payload, pricing: undefined };
+    const next = C.nextStep(trip);
+    session.step = next === "summary" ? "completed" : next;
+  }
+  return payload;
+};
+
 const finalizeTransport = (s, details) => {
   s.trip.transportDetails = details;
   return advance(s);
@@ -751,6 +762,7 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), chatRequestContext,
     const payload = !input.advance && !input.reply && isHeritageQuestion(original,s)
       ? await guideAnswer(s,original)
       : input.reply ? { reply: input.reply, localized: true, plannerStep: s.step }
+      : input.continuePlan ? await continueItinerary(s)
       : input.advance ? await advance(s, input.prefix)
       : await answer(s, input.raw, { userId, lat, lng, city, requestId });
     requestSignal()?.throwIfAborted();

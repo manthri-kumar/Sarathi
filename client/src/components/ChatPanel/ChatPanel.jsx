@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { ArrowDown, ArrowUp, Check, Copy, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Copy, Maximize2, Minimize2, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import "./ChatPanel.css";
 import MessageFormatter from "./MessageFormatter";
 import ChatCards from "./ChatCards";
@@ -25,6 +25,7 @@ function ChatThread({ closeChat, templeContext, location }) {
     switchThread, toggleHistory, changeArchive, send, stop, feedback, retry,
   } = useChatThread(templeContext,location);
   const [input, setInput] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const [renamingId, setRenamingId] = useState(null);
   const [renameValue, setRenameValue] = useState("");
   const [edit, setEdit] = useState(null);
@@ -97,7 +98,7 @@ function ChatThread({ closeChat, templeContext, location }) {
   };
 
   return (
-    <section className="chat-panel" aria-label={isTempleMode ? "Temple Guide" : "Sarathi AI"}>
+    <section className={`chat-panel${expanded ? " chat-panel-expanded" : ""}`} aria-label={isTempleMode ? "Temple Guide" : "Sarathi AI"}>
       {/* ── HEADER ── */}
       <div className="chat-header">
         <div className="chat-header-left">
@@ -117,6 +118,10 @@ function ChatThread({ closeChat, templeContext, location }) {
           </div>
         </div>
         <div className="chat-header-actions">
+          <button className="chat-icon-btn chat-expand-btn" onClick={() => setExpanded(value => !value)}
+            aria-label={expanded ? "Return to compact chat" : "Expand chat"} aria-pressed={expanded}>
+            {expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
+          </button>
           {!isTempleMode && <button className="chat-icon-btn" disabled={busy} onClick={toggleHistory} aria-label="Conversation history"
             title="Conversation history" aria-expanded={!!conversations}>☷</button>}
           <button className="chat-icon-btn" disabled={busy} onClick={() => switchThread("new")} aria-label="New chat" title="New chat">
@@ -133,6 +138,7 @@ function ChatThread({ closeChat, templeContext, location }) {
       </div>
 
       {historyError && <div className="chat-history-error" role="alert">{historyError}{needsReload && <button disabled={busy} onClick={() => switchThread("load")}>Reload conversation</button>}</div>}
+      <div className="chat-workspace">
       {conversations && !isTempleMode && (
         <div className="chat-history-panel" aria-label="Previous conversations">
           <strong>Previous conversations</strong>
@@ -162,6 +168,7 @@ function ChatThread({ closeChat, templeContext, location }) {
       )}
 
 
+      <div className="chat-thread">
       <div className="chat-body" ref={bodyRef} role="log" aria-label="Conversation"
         onScroll={event => {
           const el = event.currentTarget;
@@ -270,6 +277,8 @@ function ChatThread({ closeChat, templeContext, location }) {
             {pending ? <Square size={15} fill="currentColor" /> : <ArrowUp size={21} />}
           </button>
         </div>
+      </div>
+      </div>
       </div>
     </section>
   );

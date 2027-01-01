@@ -64,6 +64,16 @@
 .chat-body::-webkit-scrollbar { width: 3px; }
 .chat-body::-webkit-scrollbar-track { background: transparent; }
 .chat-body::-webkit-scrollbar-thumb { background: rgba(34, 197, 94, 0.2); border-radius: 3px; }
+.chat-workspace, .chat-thread { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.chat-thread { overflow: hidden; }
+.chat-expand-btn { display: none; }
+@media (min-width: 769px) {
+  .chat-panel .chat-expand-btn { display: inline-flex; align-items: center; justify-content: center; }
+  .chat-panel.chat-panel-expanded { inset: 0; width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .chat-panel-expanded .chat-workspace { flex-direction: row; }
+  .chat-panel-expanded .chat-history-panel { width: min(280px, 30vw); max-height: none; flex-shrink: 0; border-right: 1px solid rgba(34, 197, 94, 0.2); }
+  .chat-panel-expanded :is(.chat-body, .chat-footer) { width: 100%; max-width: 880px; margin-inline: auto; }
+}
 
 /* ── Rows / Avatar ────────────────────────────────── */
 .chat-row { display: flex; align-items: flex-end; gap: 8px; animation: msg-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
