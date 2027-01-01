@@ -28,3 +28,22 @@ test("provider request budget returns 429 after limit with retry information", a
     assert.ok(Number(headers["Retry-After"]) > 0);
   } finally { RateLimitCounter.findOneAndUpdate = original; }
 });
+
+test("global daily provider budget uses a shared principal and day expiry", async () => {
+  const original = RateLimitCounter.findOneAndUpdate;
+  const seen = [];
+  RateLimitCounter.findOneAndUpdate = async (filter, update) => {
+    seen.push({ filter, update });
+    return { count: seen.length };
+  };
+  try {
+    const middleware = providerRateLimit("recommendations-global", 1, { global: true, windowMs: 86400000 });
+    const res = { set() { return this; }, status() { return this; }, json() { return this; } };
+    let passed = 0;
+    await middleware({ user: { id: "first" } }, res, () => passed++);
+    await middleware({ user: { id: "second" } }, res, () => passed++);
+    assert.equal(passed, 1);
+    assert.equal(seen[0].filter.key, seen[1].filter.key);
+    assert(seen[0].update.$setOnInsert.expiresAt - seen[0].filter.windowStart <= 86460000);
+  } finally { RateLimitCounter.findOneAndUpdate = original; }
+});

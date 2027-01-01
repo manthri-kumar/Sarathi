@@ -1,6 +1,6 @@
-const axios = require("axios");
 const { selectPlaces } = require("../services/discoveryClassification");
 const { photoProxyUrl } = require("../services/placePhotoService");
+const { discoverWithin150Km } = require("../services/nearbyDiscovery");
 
 const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_KEY || process.env.GOOGLE_API_KEY;
 const getRecommendations = async (req, res) => {
@@ -24,25 +24,10 @@ const getRecommendations = async (req, res) => {
       });
     }
 
-    const radius = 50000;
-
-    const url =
-      `https://maps.googleapis.com/maps/api/place/nearbysearch/json` +
-      `?location=${lat},${lng}` +
-      `&radius=${radius}` +
-      `&type=tourist_attraction` +
-      `&key=${GOOGLE_API_KEY}`;
-
-    const response = await axios.get(url, { timeout: 8000 });
-
-    console.log(
-      "Google Places Status:",
-      response.data.status
-    );
-
-    if (!["OK","ZERO_RESULTS"].includes(response.data.status)) return res.status(503).json({error:"Place lookup unavailable."});
+    const discovery = await discoverWithin150Km({ lat: latitude, lng: longitude }, GOOGLE_API_KEY);
+    if (discovery.failedQueries === discovery.queryCount) return res.status(503).json({error:"Place lookup unavailable."});
     const category = typeof req.query.category==="string" ? req.query.category : "";
-    const places = selectPlaces(response.data.results, category, { lat: latitude, lng: longitude }, 12, 50);
+    const places = selectPlaces(discovery.places, category, { lat: latitude, lng: longitude }, 12, 150);
 
     console.log(
       "Places received:",
@@ -84,6 +69,8 @@ const getRecommendations = async (req, res) => {
 
     return res.status(200).json({
       recommendations,
+      coverage: { radiusKm: 150, queryCount: discovery.queryCount,
+        failedQueries: discovery.failedQueries, moreProviderResults: discovery.hasMore },
     });
   } catch (error) {
     console.error(

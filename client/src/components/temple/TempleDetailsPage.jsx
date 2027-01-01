@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import axios from "axios";
 import Sidebar from "../Sidebar/Sidebar";
 import OverviewTab from "./tabs/OverviewTab";
@@ -75,7 +76,7 @@ function TempleDetailsPageInner() {
       })
       .catch(e => {
 
-        setError("Temple details are unavailable right now. Try again later.");
+        setError("templeDetailsUnavailable");
       })
       .finally(() => setLoadingGoogle(false));
   }, [placeId]);
@@ -162,7 +163,7 @@ function TempleDetailsPageInner() {
     <div className="tdp-layout">
       <Sidebar />
       <div className="tdp-main">
-        <ErrorState message="Temple not found." onBack={() => navigate("/temples")} />
+        <ErrorState message="templeNotFound" onBack={() => navigate("/temples")} />
       </div>
     </div>
   );
@@ -292,11 +293,13 @@ function LoadingSkeleton() {
 }
 
 function ErrorState({ message, onBack }) {
+  const { t } = useTranslation();
   return (
-    <div className="tdp-error">
-      <span>⚠️</span>
-      <p>{message}</p>
-      <button onClick={onBack}>← Back to Temples</button>
+    <div className="tdp-error" role="alert">
+      <span aria-hidden="true">⌁</span>
+      <h2>{t("templeDetailsTitle")}</h2>
+      <p>{t(message)}</p>
+      <button type="button" onClick={onBack}>← {t("backToTemples")}</button>
     </div>
   );
 }

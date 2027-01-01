@@ -50,7 +50,7 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
           className="rp-card-img"
           loading="lazy"
           onError={(e) => { e.currentTarget.style.display = "none"; }}
-        /> : <span>Photo unavailable</span>}
+        /> : <span>{t("photoUnavailable")}</span>}
 
         {/* Cinematic gradient overlay */}
         <div className="rp-card-gradient" />
@@ -59,7 +59,7 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
         <button
           className={`rp-save-btn${isSaved ? " saved" : ""}`}
           onClick={(e) => { e.stopPropagation(); onSave(place.id || index); }}
-          aria-label={isSaved?"Saved":"Save place"} disabled={isSaved}
+          aria-label={isSaved ? t("savedPlace") : t("savePlace")} disabled={isSaved}
         >
           {isSaved ? "♥" : "♡"}
         </button>
@@ -83,7 +83,7 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
               <span className="rp-rating-val">
                 {typeof rating === "number" ? rating.toFixed(1) : rating}
               </span>
-              {reviews != null && <span className="rp-reviews">({reviews} reviews)</span>}
+              {reviews != null && <span className="rp-reviews">({reviews} {t("reviewCount")})</span>}
             </div>}
 
             <button
@@ -109,6 +109,7 @@ const RecommendedPlaces = ({ userLocation }) => {
   const [places,       setPlaces]       = useState([]);
   const [loading,      setLoading]      = useState(false);
   const [error,        setError]        = useState(null);
+  const [coverage,     setCoverage]     = useState(null);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [savedIds,     setSavedIds]     = useState(new Set());
   const trackRef = useRef(null);
@@ -127,7 +128,7 @@ const RecommendedPlaces = ({ userLocation }) => {
       try {
         const res = await fetch(
           `${API_BASE}/api/recommendations?lat=${lat}&lng=${lng}`,
-          { signal: controller.signal }
+          { signal: controller.signal, headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` } }
         );
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
@@ -135,6 +136,7 @@ const RecommendedPlaces = ({ userLocation }) => {
         }
         const data = await res.json();
         setPlaces(Array.isArray(data.recommendations) ? data.recommendations : []);
+        setCoverage(data.coverage || null);
       } catch (err) {
         if (err.name === "AbortError") return;
         console.error("[REC] Fetch failed:", err.message);
@@ -211,7 +213,7 @@ const RecommendedPlaces = ({ userLocation }) => {
     );
   }, []);
 
-  if (!loading && !error && places.length === 0) return null;
+  if (lat == null || lng == null) return null;
 
   return (
     <section className="rp-section">
@@ -224,7 +226,7 @@ const RecommendedPlaces = ({ userLocation }) => {
             <span className="rp-title-accent" />
             <div className="rp-title-group">
               <h2 className="rp-title">Recommended For You</h2>
-              <p  className="rp-subtitle">Attractions within 50 km · ranked by relevance, reviews and distance</p>
+              <p className="rp-subtitle">{t("nearby150")}</p>
             </div>
           </div>
         </div>
@@ -259,6 +261,9 @@ const RecommendedPlaces = ({ userLocation }) => {
 
       {/* ── Error ── */}
       {error && <div className="rp-error" role="alert">⚠️ {t(error,{defaultValue:"Nearby places are unavailable. Try a city search."})}</div>}
+      {!error && coverage?.failedQueries > 0 && <p className="rp-error" role="status">{t("nearbyPartial")}</p>}
+      {!error && coverage?.moreProviderResults && <p className="rp-subtitle" role="status">{t("nearbyLimited")}</p>}
+      {!loading && !error && places.length === 0 && <p className="rp-subtitle" role="status">{t("nearbyEmpty")}</p>}
 
       {/* ── Desktop Grid ── */}
       {!error && (

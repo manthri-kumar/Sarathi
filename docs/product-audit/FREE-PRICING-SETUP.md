@@ -1,5 +1,11 @@
 # Free pricing provider setup for Sarathi
 
+## December 2026 access check
+
+Current official documentation still separates discovery from booking inventory. [Google Places usage and billing](https://developers.google.com/maps/documentation/places/web-service/usage-and-billing) is pay as you go and does not provide train, bus, flight or room quotes. The dashboard's proposed 150 km coverage requires multiple [50 km maximum Nearby Search (Legacy)](https://developers.google.com/maps/documentation/places/web-service/legacy/search-nearby) requests; extra result pages are separately charged. [Places content handling](https://developers.google.com/maps/documentation/places/web-service/policies) restricts caching, so the implementation only coalesces queries while they are in flight. Do not infer that a free-tier allowance covers Sarathi traffic. Review the existing Cloud project's quota and billing alert before sustained use.
+
+[Booking.com Demand API](https://developers.booking.com/demand/docs/getting-started/prerequisites) requires Managed Affiliate Partner status, an agreement, Partner Centre, an API key and affiliate ID before even sandbox testing. Its [accommodation guide](https://developers.booking.com/demand/docs/accommodations/accommodation-quick-guide) documents availability, prices and booking redirects. No partner agreement or key is configured here, so no live accommodation claim is possible. The earlier rail, bus and flight findings below remain unverified for Sarathi commercial use. Do not enable a quote adapter without confirmed access, terms, scope and price refresh behavior.
+
 ## Current access decision
 
 No verified free commercial API supplies all Indian train, bus, flight, hotel and attraction prices. Sarathi should show unavailable categories until authorized providers return dated quotes. Existing Google Maps keys provide places and routes, not bookable prices.

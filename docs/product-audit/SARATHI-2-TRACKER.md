@@ -1,5 +1,7 @@
 # Sarathi 2.0 requirement and acceptance tracker
 
+Latest checkpoint (`d23a71e` baseline): local 150 km discovery changes add 19 bounded 50 km Places queries, exact-distance filtering, Place ID deduplication, authenticated access, in-flight request coalescing, rate limit, and translated coverage states. Targeted Explore and Temple error UI corrections passed 159 backend tests, 41 frontend tests, a production build and 104 disposable browser layout checks. Live Google Places response, quota cost, and deployment verification remain open. Premium UI across all pages, full EN/TE/HI natural-language review, 200 live conversations, temple fact review, complete route feasibility, and live booking inventory remain release holds. See `SARATHI-2-PROGRESS.md` for evidence and dates.
+
 The numbered rows cover the current brief and the earlier master requirements. Paths under services, routes, controllers, models, scripts and tests are relative to server. Pages and components are relative to client/src. Browser evidence is under docs/product-audit/browser. A row marked Local is verified only at that boundary. Hold means the public acceptance check is open. Disabled means excluded from public use.
 
 | ID and user requirement | Current implementation and files | Status | Evidence | Remaining work and dependencies | Acceptance and release |

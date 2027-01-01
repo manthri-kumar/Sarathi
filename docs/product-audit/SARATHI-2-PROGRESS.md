@@ -1,6 +1,6 @@
 # Sarathi 2.0 implementation progress
 
-Updated 2026-12-28. Local work only until release gates pass.
+Updated 2026-12-28. `d23a71e` is deployed; later work is local until verified and pushed.
 
 ## Checkpoints
 
@@ -80,3 +80,13 @@ The user authorized deploying verified fixes for personal review. The previous l
 An itinerary acceptance now resolves against the thread's active trip or a specific stored recommendation. Older threads can recover a single explicit recommendation from the previous reply. The four-day Araku Valley regression passed in English, Hindi and Telugu. The route test returns four labelled days during a Places outage with an explicit unavailable schedule and without verified prices. Local visit scheduling uses the shared journey duration lookup, and unconfirmed journey times remain visible. Relative day changes retain the other trip constraints.
 
 The expandable desktop chat includes a history sidebar and independently scrolling messages. The authenticated loopback browser harness verified compact, expanded and mobile layouts and existing conversation controls. Final verification passed 155 backend tests, 41 frontend tests, a production build with source maps disabled and 104 responsive browser checks. The 240-case offline benchmark passed, including 64 paired evidence checks. These are fixture results. A 200-conversation live evaluation, provider inventory coverage and a public launch decision remain open.
+
+## 150 km discovery phase
+
+The dashboard recommendation endpoint now uses nineteen overlapping provider-compliant 50 km Nearby Search circles to cover the requested 150 km disk. It deduplicates by Place ID, applies the existing tourist-service classifier and measures every returned location against the exact requested coordinates. It requires authentication; three endpoint requests per 15-minute account and ten endpoint requests per day globally bound provider consumption. Concurrent requests for the same coordinates share one in-flight search, but Places content is not cached after completion under Google's content handling rules. Charged extra result pages are not requested. The response discloses partial provider failures and whether more provider results exist; the dashboard translates these states into English, Telugu and Hindi. Focused geometric, distance, classification and partial-failure tests passed. **Live Maps response and cost/latency measurement remain pending** because no local Google Places key is configured. This is a provider-ranked sample of attractions, not an exhaustive census of all places within 150 km. The 19-call fanout and ten-search daily ceiling should be reviewed against the Google Cloud quota and billing alert before sustained traffic.
+
+Added `skills/sarathi-development/SKILL.md` as a repository-local reusable product and engineering guide. It does not grant deployment or paid-provider authorization. The requested full-page premium redesign, application-wide language review, 200 live conversations, independent temple fact review, verified journey times, booking inventory, authenticated production E2E and exact Render revision remain open. Keep public launch at **NO-GO**.
+
+Responsive browser screenshots exposed two weak empty/error states: Explore without GPS and a Temple Details provider failure. Explore now has a keyboard-accessible GPS action in a restrained emerald panel; Temple Details uses a themed error card and translated reason/action in all three languages. This is a targeted UI correction, **not** completion of the requested full-page premium redesign.
+
+Final local gate for this phase: 159/159 backend tests, 41/41 frontend tests, optimized production build compiled, and the disposable two-account browser harness passed 104 layout checks at eight widths with no reported page errors. Browser screenshots are under the isolated D: QA folder `browser-evidence-final`; they are local fixture evidence and do not prove live Google Places coverage. The repository skill's frontmatter was reviewed manually; the bundled Python validator could not start because PyYAML is absent. The source file was also installed to the Codex user skills directory without overwriting an existing skill.

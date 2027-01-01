@@ -272,18 +272,15 @@ const Explore = () => {
           <button type="submit" disabled={!manualCity.trim() || loading}>{t("explorePlaces")}</button>
         </form>
         {!locationLoaded && !selectedCity && (
-          <div
-            style={{
-              padding: "20px",
-            }}
-          >
+          <div className="explore-empty">
             <h2>
               {t(
                 "enableLocation"
               )}
             </h2>
 
-            <div
+            <button
+              type="button"
               className="card blue"
               onClick={fetchData}
             >
@@ -298,7 +295,7 @@ const Explore = () => {
                   "localSuggestions"
                 )}
               </p>
-            </div>
+            </button>
           </div>
         )}
 
