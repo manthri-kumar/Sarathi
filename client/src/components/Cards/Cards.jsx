@@ -3,13 +3,14 @@ import "./Cards.css";
 import { MapPin, Backpack, Bot, Sun } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { useLocationContext } from "../../context/LocationContext";
 
 const cardData = [
   {
     key: "location",
     colorClass: "card--blue",
     Icon: MapPin,
-    chipLabel: "Use GPS",
+    chipLabel: "useGps",
     titleKey: "addLocation",
     defaultTitle: "Add Your Current Location",
   },
@@ -17,7 +18,7 @@ const cardData = [
     key: "budget",
     colorClass: "card--green",
     Icon: Backpack,
-    chipLabel: "Compare options",
+    chipLabel: "compareOptions",
     titleKey: "budgetTrip",
     defaultTitle: "Plan a Trip in Budget",
   },
@@ -27,7 +28,7 @@ const cardData = [
     key: "chat",
     colorClass: "card--purple",
     Icon: Bot,
-    chipLabel: "Ask Anything",
+    chipLabel: "askAnything",
     titleKey: "chatSarathi",
     defaultTitle: "Chat with Sarathi",
   },
@@ -35,20 +36,21 @@ const cardData = [
     key: "planner",
     colorClass: "card--orange",
     Icon: Sun,
-    chipLabel: "Build Day",
+    chipLabel: "buildDay",
     titleKey: "planDay",
     defaultTitle: "Plan Your Day",
   },
 ];
 
 const Cards = ({ openChat }) => {
+  const { requestGps } = useLocationContext();
   const navigate = useNavigate();
   const { t } = useTranslation();
 
-  const handleClick = (key) => {
+  const handleClick = async (key) => {
     switch (key) {
       case "location":
-        localStorage.setItem("locationSelected", "true");
+        await requestGps();
         navigate("/explore");
         break;
 
@@ -101,7 +103,7 @@ const Cards = ({ openChat }) => {
 
             {/* Bottom Chip Element Container */}
             <div className="qa-footer-row">
-              <div className="qa-chip">{chipLabel}</div>
+              <div className="qa-chip">{t(chipLabel)}</div>
             </div>
 
             {/* Lighting Effects Elements */}

@@ -4,8 +4,10 @@ import QuoteBreakdown from "../components/ChatPanel/QuoteBreakdown";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
 import { API_URL } from "../config";
+import { useLocationContext } from "../context/LocationContext";
 
 export default function DayPlanner() {
+  const {gps,manualCity,requestGps} = useLocationContext();
 
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -19,70 +21,23 @@ export default function DayPlanner() {
 
   const [details,setDetails] = useState({city:"",date:"",transport:"walking",travellers:1});
   const change = e => { setResult(null); setDetails({...details,[e.target.name]:e.target.value}); };
-  const generatePlan = () => {
-
-    setError("");
-    setLoading(true);
-
-    if (!navigator.geolocation) { setLoading(false); setError("Location is unavailable. Try Trip Planner with a city."); return; }
-    navigator.geolocation.getCurrentPosition(
-
-      async (position) => {
-
-        try {
-
-          const lat =
-            position.coords.latitude;
-
-          const lng =
-            position.coords.longitude;
-
-          const res = await fetch(
-  `${API_URL}/api/day-planner/generate`,
-  {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${localStorage.getItem("token") || ""}`
-    },
-    body: JSON.stringify({
-      lat,
-      lng,
-      ...details, interest
-    })
-  }
-);
-          if (!res.ok) {
-            throw new Error((await res.json()).message || "Day planning is temporarily unavailable.");
-          }
-          const data =
-            await res.json();
-
-          setResult(data);
-
-          setLoading(false);
-
-        } catch (err) {
-
-          console.error("Day planner request failed");
-
-          setError(err.message);
-
-          setLoading(false);
-
-        }
-
-      },
-
-      () => {
-        setError("Location access is required to create a nearby day plan.");
-        setLoading(false);
-      }
-
-    );
-
+  const generatePlan = async () => {
+    setError(""); setLoading(true);
+    try {
+      const city = details.city.trim() || manualCity;
+      const position = city ? null : (gps || await requestGps());
+      if (!position && !city) throw new Error("Allow location access or enter a city to plan your day.");
+      const res = await fetch(`${API_URL}/api/day-planner/generate`, {
+        method:"POST",
+        headers:{"Content-Type":"application/json",Authorization:`Bearer ${localStorage.getItem("token") || ""}`},
+        body:JSON.stringify({...(position ? {lat:position.lat,lng:position.lng} : {city}),...details,city,interest})
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Day planning is temporarily unavailable.");
+      setResult(data);
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
   };
-
   return (
     <>
       <Sidebar isOpen={sidebarOpen} />

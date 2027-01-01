@@ -6,6 +6,7 @@ import AuthPage from "./components/Auth/AuthPage";
 
 import Dashboard from "./pages/Dashboard";
 import { ExploreSearchProvider } from "./pages/ExploreSearchContext";
+import { LocationProvider } from "./context/LocationContext";
 import "./styles/product-polish.css";
 
 import Explore from "./pages/Explore";
@@ -49,7 +50,7 @@ class RouteBoundary extends Component {
 
 function App() {
   return (
-    <ExploreSearchProvider>
+    <LocationProvider><ExploreSearchProvider>
       <BrowserRouter>
         <RouteBoundary><Suspense fallback={<main className="page-wait" role="status">Loading your trip tools…</main>}>
         <Routes>
@@ -168,7 +169,7 @@ function App() {
         </Routes>
         </Suspense></RouteBoundary>
       </BrowserRouter>
-    </ExploreSearchProvider>
+    </ExploreSearchProvider></LocationProvider>
   );
 }
 

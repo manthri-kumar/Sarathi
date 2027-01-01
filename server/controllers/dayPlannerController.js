@@ -2,19 +2,28 @@ const { pricingForPlan } = require("../services/budget/BudgetIntelligenceService
 const { city, integer } = require("../services/pricing/PricingRequest");
 const axios = require("axios");
 const { photoProxyUrl } = require("../services/placePhotoService");
+const { geocodeCity } = require("../services/PlacesService");
 
 exports.generateDayPlan = async (req, res) => {
   try {
     const { lat, lng, interest } = req.body;
+    let resolved = null;
+    if (lat == null && lng == null && typeof req.body.city === "string" &&
+        /^[\p{L}\p{M}\s.'-]{2,100}$/u.test(req.body.city.trim())) {
+      resolved = await geocodeCity(req.body.city.trim());
+      if (!resolved) return res.status(503).json({success:false,message:"We could not verify that city with the map provider. Try again later."});
+    }
+    const locationLat = resolved?.lat ?? lat;
+    const locationLng = resolved?.lng ?? lng;
 
-    if (lat == null || lng == null || !["number","string"].includes(typeof lat) || !["number","string"].includes(typeof lng)) {
+    if (locationLat == null || locationLng == null || !["number","string"].includes(typeof locationLat) || !["number","string"].includes(typeof locationLng)) {
       return res.status(400).json({
         success: false,
         message: "Location not provided"
       });
     }
-    const latitude = Number(lat);
-    const longitude = Number(lng);
+    const latitude = Number(locationLat);
+    const longitude = Number(locationLng);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
       return res.status(400).json({ success: false, message: "Valid coordinates required" });
     }

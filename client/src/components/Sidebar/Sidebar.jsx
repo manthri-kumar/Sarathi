@@ -34,7 +34,8 @@ const Sidebar = ({ isOpen }) => {
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-    for (const key of ["lat","lng","city","locationSelected"]) localStorage.removeItem(key);
+    for (const key of ["lat","lng","city","locationSelected","sarathi:manualCity"]) localStorage.removeItem(key);
+    window.dispatchEvent(new Event("sarathi:logout"));
     navigate("/");
   };
 

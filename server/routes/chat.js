@@ -117,6 +117,10 @@ const buildRangeLabel = (radiusUsed, expanded) => {
 const runNearbySearch = async (intent, raw, lat, lng, city, activeCity) => {
   const placeCity     = C.extractPlaceFromQuery(raw) || activeCity || city;
   const useCurrentLocation = /\bnear me\b|current location/i.test(raw);
+  if (useCurrentLocation && (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng)) ||
+      lat == null || lng == null || Math.abs(Number(lat)) > 90 || Math.abs(Number(lng)) > 180)) {
+    return { needsLocation: true };
+  }
   const searchLat = useCurrentLocation || !placeCity || placeCity === city ? lat : null;
   const searchLng = useCurrentLocation || !placeCity || placeCity === city ? lng : null;
   const radiusMetres  = C.extractRadius(raw);
@@ -406,8 +410,9 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
       }
 
       if (intent.startsWith("nearby_")) {
-        const { data, placeType, placeCity, radiusUsed, rangeLabel } =
+        const { data, placeType, placeCity, radiusUsed, rangeLabel, needsLocation } =
           await runNearbySearch(intent, raw, lat, lng, city, s.activeCity);
+        if (needsLocation) return { reply: "To find places near you, allow location access or tell me your city. I have not used your selected city as your current location." };
 
         if (placeCity && placeCity !== city) s.activeCity = placeCity;
         Ctx.updateNearbySearchContext(s, {
@@ -515,8 +520,9 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
       }
 
       if (offTopicIntent.startsWith("nearby_")) {
-        const { data, placeType, placeCity, radiusUsed, rangeLabel } =
+        const { data, placeType, placeCity, radiusUsed, rangeLabel, needsLocation } =
           await runNearbySearch(offTopicIntent, raw, lat, lng, city, s.activeCity);
+        if (needsLocation) return { reply: "To find places near you, allow location access or tell me your city. I have not used your selected city as your current location." };
 
         if (placeCity && placeCity !== city) s.activeCity = placeCity;
         Ctx.updateNearbySearchContext(s, {

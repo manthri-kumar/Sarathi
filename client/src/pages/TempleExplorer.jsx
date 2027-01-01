@@ -4,6 +4,7 @@ import axiosInstance from "axios";
 import ChatPanel from "../components/ChatPanel/ChatPanel";
 import Sidebar from "../components/Sidebar/Sidebar";
 import { API_URL } from "../config";
+import { useLocationContext } from "../context/LocationContext";
 import "./TempleExplorer.css";
 
 const API_BASE = API_URL;
@@ -168,7 +169,8 @@ export default function TempleExplorer() {
   const [temples, setTemples]           = useState([]);
   const [loading, setLoading]           = useState(false);
   const [error, setError]               = useState(null);
-  const [userLocation, setUserLocation] = useState(null);
+  const {gps,requestGps} = useLocationContext();
+  const userLocation = gps;
   const [locationStatus, setLocationStatus] = useState("idle");
   const [searchQuery, setSearchQuery]   = useState("");
   const [filter, setFilter]             = useState("all");
@@ -202,33 +204,15 @@ export default function TempleExplorer() {
     }
   }, []);
 
-  const requestLocation = useCallback(() => {
+  const requestLocation = useCallback(async () => {
     setLocationStatus("requesting");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const loc = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        };
-        setUserLocation(loc);
-        setLocationStatus("granted");
-        localStorage.setItem("lat", loc.lat);
-        localStorage.setItem("lng", loc.lng);
-        fetchNearby(loc.lat, loc.lng);
-      },
-      (err) => {
-        console.error("Geolocation error:", err.message);
-        setLocationStatus("denied");
-        setError("Location access denied. Please search for a city above.");
-      },
-      { timeout: 10000, maximumAge: 300000 }
-    );
-  }, [fetchNearby]);
+    const loc = gps || await requestGps();
+    if (!loc) { setLocationStatus("denied"); setError("Allow location access or search for a temple by city above."); return; }
+    setLocationStatus("granted");
+    if (gps) await fetchNearby(loc.lat,loc.lng);
+  }, [gps,requestGps,fetchNearby]);
 
-  useEffect(() => {
-    requestLocation();
-  }, [requestLocation]);
-
+  useEffect(() => { if (gps) fetchNearby(gps.lat,gps.lng); }, [gps,fetchNearby]);
   const handleSearch = async (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;

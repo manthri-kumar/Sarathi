@@ -18,11 +18,13 @@ async function geocodeCity(city) {
       "https://maps.googleapis.com/maps/api/geocode/json",
       { params: { address: city, key: GOOGLE_KEY }, timeout: 8000 }
     );
+    if (data.status === "ZERO_RESULTS") return null;
+    if (data.status !== "OK") throw new Error("geocoding provider unavailable");
     const loc = data.results?.[0]?.geometry?.location;
     return loc ? { lat: loc.lat, lng: loc.lng } : null;
   } catch (err) {
-    console.error("[geocodeCity]", err.name);
-    return null;
+    console.error("[geocodeCity] provider unavailable");
+    throw err;
   }
 }
 
@@ -284,7 +286,7 @@ exports.searchPlaces = async (req, res) => {
 
   } catch (err) {
     console.error("[searchPlaces] error:", err.name);
-    return res.status(500).json({ error: "Failed to fetch places. Please try again." });
+    return res.status(502).json({ error: "Places provider is unavailable. Check again later." });
   }
 };
 

@@ -63,8 +63,8 @@ const geocodeCity = async (city) => {
       timeout: 6000,
     });
     if (res.data.status !== "OK" || !res.data.results.length) {
-      console.log(`[PlacesService] geocode miss for "${city}": ${res.data.status}`);
-      geocodeCache.set(key, { value: null, at: Date.now() });
+      console.log("[PlacesService] geocode status:", res.data.status);
+      if (res.data.status === "ZERO_RESULTS") geocodeCache.set(key, { value: null, at: Date.now() });
       return null;
     }
     const loc = res.data.results[0].geometry.location;
@@ -72,7 +72,7 @@ const geocodeCity = async (city) => {
     geocodeCache.set(key, { value, at: Date.now() });
     return value;
   } catch (e) {
-    console.log(`[PlacesService] geocode failed for "${city}":`, e.message);
+    console.log("[PlacesService] geocode request failed");
     return null;
   }
 };

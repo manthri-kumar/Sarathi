@@ -13,6 +13,7 @@ import FoodSection from "../components/FoodSection/FoodSection";
 import { useTranslation } from "react-i18next";
 import { useExploreSearchContext } from "./ExploreSearchContext";
 import { API_URL } from "../config";
+import { useLocationContext } from "../context/LocationContext";
 
 import "./Explore.css";
 
@@ -20,6 +21,8 @@ const API_BASE = API_URL;
 
 const Explore = () => {
   const { t } = useTranslation();
+  const {gps,manualCity,setManualCity,requestGps,status:locationStatus} = useLocationContext();
+  const [locationError,setLocationError] = useState("");
 
   const { selectedCity } =
     useExploreSearchContext();
@@ -39,12 +42,7 @@ const Explore = () => {
   const [foodLoading, setFoodLoading] =
     useState(false);
 
-  const [locationLoaded, setLocationLoaded] =
-    useState(
-      localStorage.getItem(
-        "locationSelected"
-      ) === "true"
-    );
+  const [locationLoaded, setLocationLoaded] = useState(false);
 
   const [locationName, setLocationName] =
     useState("");
@@ -71,28 +69,6 @@ const Explore = () => {
     if (diff < -80) {
       setSidebarOpen(false);
     }
-  };
-
-  const getLocationName = (components) => {
-    const priority = [
-      "locality",
-      "sublocality_level_1",
-      "sublocality",
-      "administrative_area_level_2",
-      "administrative_area_level_1",
-    ];
-
-    for (const type of priority) {
-      const match = components.find((component) =>
-        component.types.includes(type)
-      );
-
-      if (match) {
-        return match.long_name;
-      }
-    }
-
-    return "Your Location";
   };
 
   const fetchFood = useCallback(
@@ -142,98 +118,41 @@ const Explore = () => {
     []
   );
 
-  const fetchData = useCallback(() => {
-    if (!navigator.geolocation) {
-      return;
-    }
-
+  const fetchData = useCallback(async () => {
+    const position = gps || await requestGps();
+    if (!position) return;
     setLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat =
-          pos.coords.latitude;
+    try {
+      const response = await fetch(`${API_BASE}/api/places?lat=${position.lat}&lng=${position.lng}`);
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setPlaces(data.places || []);
+      setRestaurants(data.restaurants || []);
+      setHotels(data.hotels || []);
+      setLocationName(position.city || manualCity || "Your GPS location");
+      setLocationLoaded(true);
+      if (position.city) await fetchFood(position.city);
+    } catch {
+      setLocationError("Nearby places are unavailable from the map provider. Search by city or retry later.");
+    } finally { setLoading(false); }
+  }, [gps,requestGps,manualCity,fetchFood]);
 
-        const lng =
-          pos.coords.longitude;
-
-        try {
-          const [
-            placesRes,
-            geoRes,
-          ] = await Promise.all([
-            fetch(
-              `${API_BASE}/api/places?lat=${lat}&lng=${lng}`
-            ),
-            fetch(
-              `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${process.env.REACT_APP_GOOGLE_MAPS_KEY || ""}`
-            ),
-          ]);
-
-          const data =
-            await placesRes.json();
-
-          const geoData =
-            await geoRes.json();
-
-          setPlaces(
-            data.places || []
-          );
-
-          setRestaurants(
-            data.restaurants || []
-          );
-
-          setHotels(
-            data.hotels || []
-          );
-
-          const components =
-            geoData.results?.[0]
-              ?.address_components || [];
-
-          const city =
-            getLocationName(components);
-
-          setLocationName(city);
-
-          setLocationLoaded(true);
-
-          localStorage.setItem(
-            "locationSelected",
-            "true"
-          );
-
-          await fetchFood(city);
-        } catch (error) {
-          console.error(
-            "Error loading Explore data:",
-            error
-          );
-        } finally {
-          setLoading(false);
-        }
-      },
-      (error) => {
-        console.error(
-          "Geolocation error:",
-          error
-        );
-
-        setLoading(false);
-      }
-    );
-  }, [fetchFood]);
-
-  useEffect(() => {
-    if (locationLoaded && !selectedCity) {
-      fetchData();
-    }
-  }, [
-    locationLoaded,
-    fetchData,
-    selectedCity,
-  ]);
-
+  const searchManualCity = async event => {
+    event.preventDefault();
+    if (!manualCity.trim()) return;
+    setLoading(true); setLocationError("");
+    try {
+      const response=await fetch(`${API_BASE}/api/places/search?city=${encodeURIComponent(manualCity)}&limit=20`);
+      const rows=await response.json();
+      if (!response.ok) throw new Error(rows.error || "City search unavailable.");
+      setPlaces(Array.isArray(rows) ? rows : []);
+      setRestaurants([]); setHotels([]);
+      setLocationName(manualCity);
+      setLocationLoaded(true);
+      await fetchFood(manualCity);
+    } catch (error) { setLocationError(error.message || "City search unavailable."); }
+    finally { setLoading(false); }
+  };
   useEffect(() => {
     if (
       !selectedCity ||
@@ -346,6 +265,12 @@ const Explore = () => {
           showGreeting={false}
         />
 
+        {(locationError || locationStatus) && <p role="status" className="inline-notice">{locationError || locationStatus}</p>}
+        <form className="dashboard-city" onSubmit={searchManualCity}>
+          <label htmlFor="explore-city">{t("cityForDiscovery")}</label>
+          <input id="explore-city" value={manualCity} onChange={e=>setManualCity(e.target.value)} placeholder={t("cityForDiscovery")} maxLength={100}/>
+          <button type="submit" disabled={!manualCity.trim() || loading}>{t("explorePlaces")}</button>
+        </form>
         {!locationLoaded && !selectedCity && (
           <div
             style={{

@@ -8,22 +8,20 @@ import { API_URL } from "../config";
 import DestinationPicks from "../components/PlacesSection/DestinationPicks";
 import RecommendedPlaces from "../components/PlacesSection/RecommendedPlaces";
 import { useTranslation } from "react-i18next";
+import { useLocationContext } from "../context/LocationContext";
 
 import "../styles/layout.css";
 
 const Dashboard = () => {
   const [openChat, setOpenChat] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [locationError, setLocationError] = useState("");
+  const {gps,manualCity,setManualCity,requestGps,status:locationError} = useLocationContext();
 
   const [userName, setUserName] = useState("");
-  const [city, setCity] = useState("");
+  const city = manualCity || gps?.city || "";
 
 
-  const [userLocation, setUserLocation] = useState({
-  lat: null,
-  lng: null,
-});
+  const userLocation = gps || {lat:null,lng:null};
 
 
 
@@ -59,103 +57,7 @@ const Dashboard = () => {
   }, []);
 
   /* ================= LOCATION ================= */
-  /* ================= LOCATION ================= */
-const findNearby = () => {
-  if (!navigator.geolocation) {
-    setLocationError("Location is unavailable in this browser. You can still search destinations manually.");
-    return;
-  }
-
-  navigator.geolocation.getCurrentPosition(
-
-    async (pos) => {
-
-      const {
-        latitude,
-        longitude
-      } = pos.coords;
-
-      setUserLocation({
-  lat: latitude,
-  lng: longitude,
-});
-
-      setLocationError("");
-
-      try {
-
-        const res = await fetch(
-          `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${process.env.REACT_APP_GOOGLE_MAPS_KEY || ""}`
-        );
-
-        const data =
-          await res.json();
-
-        if (
-          data.status !== "OK" ||
-          !data.results?.length
-        ) {
-          setLocationError("We could not name your current location. Search destinations manually instead.");
-          return;
-        }
-
-        const detectedCity =
-
-          data.results[0]
-            ?.address_components?.find(
-              item =>
-                item.types.includes(
-                  "locality"
-                )
-            )?.long_name ||
-
-          data.results[0]
-            ?.address_components?.find(
-              item =>
-                item.types.includes(
-                  "administrative_area_level_3"
-                )
-            )?.long_name ||
-
-          data.results[0]
-            ?.address_components?.find(
-              item =>
-                item.types.includes(
-                  "administrative_area_level_2"
-                )
-            )?.long_name ||
-
-          data.results[0]
-            ?.address_components?.find(
-              item =>
-                item.types.includes(
-                  "administrative_area_level_1"
-                )
-            )?.long_name ||
-
-          "";
-
-        if (detectedCity) {
-
-          setCity(
-            detectedCity
-          );
-
-        }
-
-      } catch (err) {
-        setLocationError("We could not load your current city. Search destinations manually instead.");
-      }
-
-    },
-
-    () => {
-      setLocationError("Location access is off. You can still explore by searching for a city.");
-    }
-
-  );
-
-};
+  const findNearby = () => requestGps();
 
   /* ================= TOUCH ================= */
 
@@ -180,7 +82,7 @@ const findNearby = () => {
 
   return (
     <div
-      className="dashboard"
+      className={openChat ? "dashboard chat-open" : "dashboard"}
       onTouchStart={
         handleTouchStart
       }
@@ -242,7 +144,7 @@ const findNearby = () => {
                 </span>
               </>
             ) : (
-              "Choose a city to start exploring."
+              t("chooseCity")
             )}
 
           </p>
@@ -255,6 +157,7 @@ const findNearby = () => {
           </div>
         )}
 
+        <div className="dashboard-city"><label htmlFor="dashboard-city">{t("cityForDiscovery")}</label><input id="dashboard-city" value={manualCity} onChange={e=>setManualCity(e.target.value)} placeholder={t("cityForDiscovery")} /></div>
         <Cards
           openChat={
             setOpenChat

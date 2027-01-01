@@ -76,6 +76,9 @@ button { touch-action: manipulation; }
 .slot-time { font-variant-numeric: tabular-nums; }
 .slot-duration, .place-addr, .plan-item-addr { color: var(--sarathi-muted); }
 .chat-panel { border-color: var(--sarathi-line); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4); }
+.dashboard-city { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:12px 0 18px; color:#c9e6d4; }
+.dashboard-city input { min-height:44px; max-width:280px; width:100%; border:1px solid #456b58; border-radius:10px; padding:10px 12px; background:#10231c; color:#f2faf5; }
+@media (min-width: 1000px) { .dashboard.chat-open .main-content { margin-right:410px; } }
 .chat-row.bot .chat-bubble { background: #15271d; border-color: var(--sarathi-line); }
 .chat-row.user .chat-bubble { background: var(--sarathi-accent); }
 .chat-sources a { overflow-wrap: anywhere; }

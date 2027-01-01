@@ -62,3 +62,13 @@ Implemented allowlisted issue categories and reasons, optional public historical
 ## P2 verification
 
 The Explore recovery change passed the repeated 104 layout checks across 8 widths, with no page errors. Authenticated feedback, reordering, rescheduling, draft and confirmed trip changes, ownership and recovery passed in the existing browser harness. Milestone suites passed 144 backend and 38 frontend tests. Live Google, routing, real mail and booking suppliers remain unverified.
+
+## Production repair in progress
+
+The deployed dashboard rendered the raw travelGuide key and failed to name the current city. Its browser reported Google Maps JavaScript InvalidKey. A controlled request to the Render reverse-geocoding endpoint returned provider status REQUEST_DENIED. These external configuration failures block verified location, nearby recommendations and live route quality.
+
+Local changes introduce a shared GPS and manual-city context for Dashboard and Explore, use the backend reverse-geocoder, show explicit permission and provider errors, avoid treating a selected city as current GPS in nearby chat, restore six prominent EN/TE/HI translation keys and add locale parity testing. Dashboard chat reserves desktop content space. Full application-wide translation and live provider verification remain open. No production push for this batch until the stated gates pass.
+
+Day Planner accepts an explicitly entered city when GPS is unavailable. Temple Explorer reuses confirmed coordinates and no longer prompts for location on page load. The city search API now reports provider denial as an upstream failure instead of an unknown city, and tests distinguish it from a genuine zero-result response. The frontend built successfully with reduced source-map memory. The latest browser harness could not start its local MongoDB process with about 0.24 GB free disk space. Retest after storage is available. The user's shared browser still showed a personal account when inspected, so no production write testing has occurred for this batch.
+
+The current local checkpoint passed 149 backend tests, 39 frontend tests including language-key parity, and a final production build with source maps disabled. The backend tests include provider-denial and genuine empty-city cases. App-wide translation and real provider checks remain incomplete. Keep this checkpoint local until authenticated disposable-account tests, Maps configuration and browser evidence pass.
