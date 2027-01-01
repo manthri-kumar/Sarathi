@@ -130,7 +130,7 @@ const Dashboard = () => {
 
           <p>
 
-            {city ? (
+            {gps?.city ? (
               <>
                 {t("youAreIn")}{" "}
 
@@ -140,12 +140,12 @@ const Dashboard = () => {
                       "#22c55e"
                   }}
                 >
-                  {city}
+                  {gps.city}
                 </span>
               </>
-            ) : (
-              t("chooseCity")
-            )}
+            ) : manualCity ? (
+              <>{t("exploringCity")} <span style={{color:"#22c55e"}}>{manualCity}</span></>
+            ) : t("chooseCity")}
 
           </p>
 
@@ -153,7 +153,7 @@ const Dashboard = () => {
 
         {locationError && (
           <div className="inline-notice" role="status">
-            {locationError}
+            {t(locationError)}
           </div>
         )}
 

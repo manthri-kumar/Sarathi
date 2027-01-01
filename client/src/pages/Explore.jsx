@@ -265,7 +265,7 @@ const Explore = () => {
           showGreeting={false}
         />
 
-        {(locationError || locationStatus) && <p role="status" className="inline-notice">{locationError || locationStatus}</p>}
+        {(locationError || locationStatus) && <p role="status" className="inline-notice">{locationError || t(locationStatus)}</p>}
         <form className="dashboard-city" onSubmit={searchManualCity}>
           <label htmlFor="explore-city">{t("cityForDiscovery")}</label>
           <input id="explore-city" value={manualCity} onChange={e=>setManualCity(e.target.value)} placeholder={t("cityForDiscovery")} maxLength={100}/>

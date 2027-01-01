@@ -2,14 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../../config";
 import PlacesSection from "./PlacesSection";
 import ReportIssue from "../ReportIssue";
+import { useTranslation } from "react-i18next";
 
 const guides = [
-  ["Madurai","Meenakshi Temple","https://madurai.nic.in/tourist-place/sri-meenakshi-sundareswarar-temple/"],
-  ["Hampi","Virupaksha Temple","https://vijayanagara.nic.in/en/tourist-place/virupaksha-temple/"],
-  ["Thanjavur","Brihadeeshwara Temple","https://thanjavur.nic.in/tourist-place/big-brihadeeshwara-temple/"],
+  ["Agra","Taj Mahal","https://agra.nic.in/tourist-place/tajmahal/","Heritage"],
+  ["Hampi","Virupaksha Temple","https://vijayanagara.nic.in/en/tourist-place/virupaksha-temple/","Spiritual"],
+  ["Alappuzha","Alappuzha","https://www.keralatourism.org/destination/alappuzha-beach/60/","Coast"],
+  ["Araku Valley","Araku Valley","https://allurisitharamaraju.ap.gov.in/tourism-2/","Hills"],
+  ["Kaziranga","Kaziranga National Park","https://golaghat.assam.gov.in/tourist-place-detail/218","Wildlife"],
+  ["Madurai","Meenakshi Temple","https://madurai.nic.in/tourist-place/sri-meenakshi-sundareswarar-temple/","Heritage"],
 ];
 
 export default function DestinationPicks({findNearby,city}) {
+  const {t}=useTranslation();
   const [term,setTerm]=useState("");
   const [interest,setInterest]=useState("");
   const [places,setPlaces]=useState([]);
@@ -49,11 +54,12 @@ export default function DestinationPicks({findNearby,city}) {
     </form>
     {message && <p role="status">{message}</p>}
     {places.length>0 && <PlacesSection title="Popular in this area" subtitle="Ordered by Google review count among these matches, then by rating." places={places}/>}
-    <h3>Heritage picks</h3>
-    <div className="guide-grid">{guides.map(([town,name,url])=><article key={town}>
-      <small>{town}</small><h4>{name}</h4>
-      <a href={url} rel="noreferrer" target="_blank">District guide ↗</a>
-      <a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(name+", "+town)} rel="noreferrer" target="_blank">Map ↗</a>
+    <h2>{t("popularIndia")}</h2>
+    <p>{t("curatedOfficial")}</p>
+    <div className="guide-grid">{guides.map(([town,name,url,category])=><article key={town}>
+      <small>{t(category.toLowerCase()+"Category")} · {town}</small><h4>{name}</h4>
+      <a href={url} rel="noreferrer" target="_blank">{t("officialGuide")} ↗</a>
+      <a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(name+", "+town)} rel="noreferrer" target="_blank">{t("mapLink")} ↗</a>
     </article>)}</div>
     <a href="/trip-planner">Explore weekend trips by budget →</a>
     <ReportIssue area="recommendation" />

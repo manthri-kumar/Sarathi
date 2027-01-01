@@ -71,18 +71,14 @@ router.get("/reverse", providerRateLimit("geocode-reverse", 60), async (req, res
   const lat = Number(req.query.lat);
   const lng = Number(req.query.lng);
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat)>90 || Math.abs(lng)>180) {
     return res.status(400).json({
       error: "lat and lng are required numbers",
     });
   }
 
-  if (!process.env.GOOGLE_GEO_KEY) {
-    return res.status(500).json({
-      
-      error: "GOOGLE_GEO_KEY not configured",
-    });
-  }
+  const keys=[...new Set([process.env.GOOGLE_GEO_KEY,process.env.GOOGLE_API_KEY].filter(Boolean))];
+  if (!keys.length) return res.status(503).json({error:"Reverse geocoding is not configured"});
 
   const ip =
     req.headers["x-forwarded-for"]?.split(",")[0] ||
@@ -103,21 +99,26 @@ router.get("/reverse", providerRateLimit("geocode-reverse", 60), async (req, res
   }
 
   try {
-    const url =
-      "https://maps.googleapis.com/maps/api/geocode/json" +
-      `?latlng=${lat},${lng}&key=${process.env.GOOGLE_GEO_KEY}`;
-
-    const response = await fetch(url);
-
-    const data = await response.json();
-
-    cacheSet(key, data);
-
-    return res.json(data);
+    for (const providerKey of keys) {
+      try {
+      const url=new URL("https://maps.googleapis.com/maps/api/geocode/json");
+      url.searchParams.set("latlng",`${lat},${lng}`);
+      url.searchParams.set("key",providerKey);
+      const response=await fetch(url,{signal:AbortSignal.timeout(8000)});
+      const data=await response.json();
+      if (response.ok && data.status==="OK" && Array.isArray(data.results) && data.results.length) {
+        cacheSet(key,data);
+        return res.json(data);
+      }
+      if (data.status==="ZERO_RESULTS") return res.json({status:"ZERO_RESULTS",results:[]});
+      if (data.status!=="REQUEST_DENIED") break;
+      } catch { continue; }
+    }
+    return res.status(502).json({error:"Reverse geocoding provider denied or could not resolve this request"});
   } catch (err) {
     console.error("[reverse] provider request failed");
 
-    return res.status(500).json({
+    return res.status(502).json({
       error: "Reverse geocode failed",
     });
   }

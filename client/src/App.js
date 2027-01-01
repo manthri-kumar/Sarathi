@@ -50,8 +50,7 @@ class RouteBoundary extends Component {
 
 function App() {
   return (
-    <LocationProvider><ExploreSearchProvider>
-      <BrowserRouter>
+    <BrowserRouter><LocationProvider><ExploreSearchProvider>
         <RouteBoundary><Suspense fallback={<main className="page-wait" role="status">Loading your trip tools…</main>}>
         <Routes>
 
@@ -168,8 +167,7 @@ function App() {
 
         </Routes>
         </Suspense></RouteBoundary>
-      </BrowserRouter>
-    </ExploreSearchProvider></LocationProvider>
+    </ExploreSearchProvider></LocationProvider></BrowserRouter>
   );
 }
 
