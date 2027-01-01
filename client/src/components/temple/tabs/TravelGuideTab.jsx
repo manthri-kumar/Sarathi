@@ -62,6 +62,7 @@ export default function TravelGuideTab({ google, enriched, services, loading }) 
           <NearbySection title="🏨 Nearby Hotels" places={services.hotels} />
           <NearbySection title="🍽️ Nearby Restaurants" places={services.restaurants} />
           <NearbySection title="🅿️ Nearby Parking" places={services.parking} />
+          <NearbySection title="Nearby attractions" places={services.attractions} />
         </>
       )}
 

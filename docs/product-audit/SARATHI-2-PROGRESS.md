@@ -36,3 +36,13 @@ Updated 2026-12-28. Local work only until release gates pass.
 - Repeated fixture run passed all 96 size checks and the stale-switch tests. Browser signup/recovery uses test mail. Real Google OAuth remains pending because GOOGLE_CLIENT_ID and REACT_APP_GOOGLE_CLIENT_ID are missing locally. Next phase covers evidence routing and pricing scopes. See SARATHI-2-TRACKER.md.
 
 - The npm runtime audits found two high severity client findings through Firestore and no server findings. Updated Firestore to 4.21.0. Repeated client audit reports zero. Firestore now declares Node 24.12 or later. Verify the deployment build runtime before release. Local runtime was Node 22.22.2.
+
+## P1 evidence verification
+
+Removed the unused LLM synthesis round trip and the unverified temple fallback. Main chat asks for a specific site and town when identity is unclear. Temple Guide and profile use source passage checks and Place ID lookup. The history panel includes a sourced timeline, translated category labels and optional browser narration of original passages. Translation of the passages themselves and real device voice support remain unverified.
+
+All 27 focused research and temple tests passed. The manual public lookup in scripts/checkHeritage.js returned the Madurai district architecture source (1,279 ms), Hampi district deity source (918 ms), no Hampi claim for Madurai (876 ms), and only supplementary Wikipedia evidence for Thanjavur (1,024 ms). An earlier false conflict over the name Virupaksha was corrected using the source's explicit relationship. No claim of general accuracy. Google Place ID end-to-end verification awaits access.
+
+## P1 budget and quote integrity
+
+The comparison API and Budget Explorer now handle destination-first and budget-first searches, date shifts, mode and stay comparisons, rooms, personal expenses and partial results. Chat retains interests and selected places. Day planning sends only relevant inputs to the same pricing service. Quote display now includes provider fees and expires stale totals. Eleven focused budget and pricing tests passed. No inventory adapters are authorized. Zero live booking quotes were tested. The eight-origin suggestions are editorial. They establish no affordability or availability.

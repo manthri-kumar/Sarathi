@@ -3,9 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import axios from "axios";
 import Sidebar from "../Sidebar/Sidebar";
 import OverviewTab from "./tabs/OverviewTab";
-import HistoryTab from "./tabs/HistoryTab";
-import RitualsTab from "./tabs/RitualsTab";
-import FestivalsTab from "./tabs/FestivalsTab";
+import HeritagePanel from "./HeritagePanel";
 import VideosTab from "./tabs/VideosTab";
 import TravelGuideTab from "./tabs/TravelGuideTab";
 import ChatPanel from "../ChatPanel/ChatPanel";
@@ -30,8 +28,7 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) return (
       <div style={{ color:"#ff6b6b", padding:"40px", background:"#050f0a", minHeight:"100vh", fontFamily:"monospace" }}>
-        <h2>⚠️ Crashed: {this.state.error?.toString()}</h2>
-        <pre style={{ marginTop:16, whiteSpace:"pre-wrap", fontSize:12 }}>{this.state.error?.stack}</pre>
+        <h2>This temple could not be displayed. Please try again.</h2>
         <button onClick={() => window.history.back()} style={{ marginTop:20, padding:"10px 20px", background:"#22c55e", border:"none", borderRadius:8, cursor:"pointer", color:"#fff" }}>← Go Back</button>
       </div>
     );
@@ -40,9 +37,10 @@ class ErrorBoundary extends React.Component {
 }
 
 export default function TempleDetailsPage() {
+  const { placeId } = useParams();
   return (
     <ErrorBoundary>
-      <TempleDetailsPageInner />
+      <TempleDetailsPageInner key={placeId} />
     </ErrorBoundary>
   );
 }
@@ -72,12 +70,12 @@ function TempleDetailsPageInner() {
 
     axios.get(`${API_BASE}/api/temples/details/${placeId}`)
       .then(res => {
-        console.log("[TEMPLE] Google data:", res.data.temple);
+
         setGoogleData(res.data.temple);
       })
       .catch(e => {
-        console.error("[TEMPLE] Google fetch failed:", e.message);
-        setError("Could not load temple details: " + e.message);
+
+        setError("Temple details are unavailable right now. Try again later.");
       })
       .finally(() => setLoadingGoogle(false));
   }, [placeId]);
@@ -86,59 +84,32 @@ function TempleDetailsPageInner() {
   useEffect(() => {
     if (!googleData?.name) return;
 
-    // VERIFICATION: these MUST be the temple's Places coords, not the browser's.
-    const enrichedParams = {
-      name: googleData.name,
-      address: googleData.address || "",
-      lat: googleData.lat,
-      lng: googleData.lng,
-    };
-    console.log("[ENRICH-REQ] sending:", enrichedParams,
-      "| googleData.lat:", googleData.lat, "| googleData.lng:", googleData.lng);
-
-    setEnriched(null);          // clear stale temple data before refetch
+    const controller = new AbortController();
     setLoadingEnriched(true);
     setEnrichError(false);
-
-    axios.get(`${API_BASE}/api/temples/enriched`, {
-      params: enrichedParams,
-      timeout: 60000, // Gemini can be slow — 60s timeout
-    })
-      .then(res => {
-        console.log("[ENRICH] history.content len:", res.data?.history?.content?.length);
-        console.log("[ENRICH] rituals.content len:", res.data?.rituals?.content?.length);
-        console.log("[ENRICH] festivals.content len:", res.data?.festivals?.content?.length);
-        if (res.data && typeof res.data === "object") {
-          setEnriched(res.data);
-          console.log("[ENRICH] setEnriched called");
-        } else {
-          console.warn("[ENRICH] Unexpected response format:", res.data);
-          setEnrichError(true);
-        }
-      })
-      .catch(e => {
-        console.error("[ENRICH] Failed:", e.message, e.response?.data);
-        setEnrichError(true);
-      })
-      .finally(() => {
-        console.log("[ENRICH] Done loading");
-        setLoadingEnriched(false);
-      });
-  }, [googleData?.name, googleData?.address, googleData?.lat, googleData?.lng]);
+    axios.get(API_BASE + "/api/temples/enriched", {
+      params: {placeId}, timeout:25000, signal:controller.signal,
+    }).then(({ data }) => {
+      if (data?.placeId === placeId) setEnriched(data);
+      else setEnrichError(true);
+    }).catch(() => { if (!controller.signal.aborted) setEnrichError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingEnriched(false); });
+    return () => controller.abort();
+  }, [googleData?.name,placeId]);
 
   /* ── 3. Videos — lazy (temple name only) ─────────────────────── */
   const fetchVideos = useCallback(async () => {
     if (!googleData?.name || videos.length > 0) return;
-    console.log("[VIDEOS] Fetching for:", googleData.name);
+
     setLoadingVideos(true);
     try {
       const res = await axios.get(`${API_BASE}/api/temples/videos`, {
         params: { name: googleData.name },
       });
-      console.log("[VIDEOS] Got:", res.data.videos?.length, "videos");
+
       setVideos(res.data.videos || []);
     } catch (e) {
-      console.error("[VIDEOS] Failed:", e.message);
+
       setVideos([]);
     } finally {
       setLoadingVideos(false);
@@ -148,16 +119,16 @@ function TempleDetailsPageInner() {
   /* ── 4. Nearby services — lazy (TEMPLE coords) ───────────────── */
   const fetchNearbyServices = useCallback(async () => {
     if (!googleData?.lat || nearbyServices) return;
-    console.log("[SERVICES] Fetching near temple:", googleData.lat, googleData.lng);
+
     setLoadingServices(true);
     try {
       const res = await axios.get(`${API_BASE}/api/temples/nearby-services`, {
         params: { lat: googleData.lat, lng: googleData.lng },
       });
-      console.log("[SERVICES]", res.data);
+
       setNearbyServices(res.data);
     } catch (e) {
-      console.error("[SERVICES] Failed:", e.message);
+
       setNearbyServices({ hotels: [], restaurants: [], parking: [] });
     } finally {
       setLoadingServices(false);
@@ -195,11 +166,6 @@ function TempleDetailsPageInner() {
       </div>
     </div>
   );
-
-  /* Per-render trace of what the active tab will receive */
-  console.log("[TDP] render — activeTab:", activeTab,
-    "| enriched.history.content len:", enriched?.history?.content?.length,
-    "| loadingEnriched:", loadingEnriched);
 
   return (
     <div className="tdp-layout">
@@ -271,31 +237,9 @@ function TempleDetailsPageInner() {
               enrichError={enrichError}
             />
           )}
-          {activeTab === "history" && (
-            <HistoryTab
-              content={enriched?.history?.content}
-              sources={enriched?.history?.sources || []}
-              history={enriched?.history}
-              loading={loadingEnriched}
-              templeName={googleData.name}
-            />
-          )}
-          {activeTab === "rituals" && (
-            <RitualsTab
-              content={enriched?.rituals?.content}
-              sources={enriched?.rituals?.sources || []}
-              loading={loadingEnriched}
-              templeName={googleData.name}
-            />
-          )}
-          {activeTab === "festivals" && (
-            <FestivalsTab
-              content={enriched?.festivals?.content}
-              sources={enriched?.festivals?.sources || []}
-              loading={loadingEnriched}
-              templeName={googleData.name}
-            />
-          )}
+          {["history","rituals","festivals"].includes(activeTab) &&
+            <HeritagePanel key={activeTab} tab={activeTab} enriched={enriched} name={googleData.name}
+              loading={loadingEnriched} failed={enrichError} />}
           {activeTab === "videos" && (
             <VideosTab
               videos={videos}
@@ -319,6 +263,7 @@ function TempleDetailsPageInner() {
           onClick={() => setShowChat(true)}
           title="Ask Temple Assistant"
         >
+          Ask the guide
 
         </button>
 

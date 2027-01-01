@@ -3,9 +3,8 @@
 /**
  * Sarathi Wikipedia Service — Temple-Aware, Locality-Resolved, Image-Enabled
  * ──────────────────────────────────────────────────────────────────────────
- * Resolution: temple pages get a large bonus, geography a large penalty; a
- * temple-classified candidate matching the address locality is accepted even
- * at name-similarity 0. Coordinates are a bonus, never a veto.
+ * Discovery ranks candidate pages. Research independently checks each final
+ * article against the selected name, locality and returned coordinates.
  *
  * Images: getTempleWikiData now also returns { image } — the page's lead
  * image (pageimages original), preferring Wikimedia Commons. getWikiImages
@@ -17,7 +16,7 @@
 const axios = require("axios");
 
 const WIKI_HEADERS = {
-  "User-Agent": "Sarathi/1.0 (https://sarathi-xi.vercel.app; contact: mr.kumarmanthri@gmail.com)",
+  "User-Agent": "Sarathi/1.0 (https://sarathi-xi.vercel.app/)",
   "Accept": "application/json",
   "Accept-Language": "en",
 };
@@ -33,7 +32,10 @@ const getCached = (k) => {
   if (Date.now() > e.expiry) { wikiCache.delete(k); return null; }
   return e.data;
 };
-const setCache = (k, data) => wikiCache.set(k, { data, expiry: Date.now() + CACHE_TTL_MS });
+const setCache = (k, data) => {
+  if (wikiCache.size >= 256) wikiCache.delete(wikiCache.keys().next().value);
+  wikiCache.set(k, { data, expiry: Date.now() + CACHE_TTL_MS });
+};
 
 /* ── Normalisation ───────────────────────────────────────────── */
 const norm = (s = "") =>
@@ -172,16 +174,15 @@ const hasConflictingPlace = (candidate, loc, templeName) => {
   return true;
 };
 
-const searchCandidates = async (query) => {
+const searchCandidates = async (query, signal) => {
   try {
-    console.log(`[WIKI] Searching: "${query}"`);
     const res = await axios.get(WIKI_API, {
       params: { action: "query", list: "search", srsearch: query, srlimit: 8, format: "json" },
-      headers: WIKI_HEADERS, timeout: 10000,
+      headers: WIKI_HEADERS, timeout: 4500, signal, maxRedirects: 0, maxContentLength: 500000,
     });
     return res.data?.query?.search || [];
   } catch (err) {
-    console.warn(`[WIKI] Search failed for "${query}": ${err.response?.status || err.message}`);
+    signal?.throwIfAborted();
     return [];
   }
 };
@@ -205,7 +206,6 @@ const fetchCoordBonus = async (title, loc) => {
     const c = page?.coordinates?.[0];
     if (!c) return 0;
     const dist = coordDistanceKm(loc.lat, loc.lng, c.lat, c.lon);
-    console.log(`[WIKI] Coord distance for "${title}": ${dist.toFixed(1)} km`);
     return dist <= 25 ? 15 : (dist <= 75 ? 8 : 0);
   } catch {
     return 0;
@@ -232,7 +232,6 @@ const fetchLeadImage = async (pageTitle) => {
     setCache(cacheKey, url);
     return url;
   } catch (err) {
-    console.warn(`[WIKI] Lead image failed for "${pageTitle}": ${err.response?.status || err.message}`);
     setCache(cacheKey, null);
     return null;
   }
@@ -287,25 +286,27 @@ const getWikiImages = async (pageTitle) => {
     setCache(cacheKey, gallery);
     return gallery;
   } catch (err) {
-    console.warn(`[WIKI] Gallery failed for "${pageTitle}": ${err.response?.status || err.message}`);
     setCache(cacheKey, []);
     return [];
   }
 };
 
-const fetchExtract = async (pageTitle) => {
+const fetchExtract = async (pageTitle, { research, signal } = {}) => {
   const res = await axios.get(WIKI_API, {
     params: {
-      action: "query", prop: "extracts|info", exlimit: 1, explaintext: 1,
+      action: "query", prop: research ? "extracts|info|coordinates" : "extracts|info", exlimit: 1, explaintext: 1,
       exsectionformat: "plain", titles: pageTitle, inprop: "url", redirects: 1, format: "json",
     },
-    headers: WIKI_HEADERS, timeout: 15000,
+    headers: WIKI_HEADERS, timeout: 5000, signal, maxRedirects: 0, maxContentLength: 1000000,
   });
   const page = Object.values(res.data?.query?.pages || {})[0];
   if (!page || page.missing !== undefined || !page.extract) return null;
   return {
     title: page.title,
     extract: page.extract,
+    coordinates: page.coordinates?.[0] ? { lat: page.coordinates[0].lat, lng: page.coordinates[0].lon } : null,
+    retrievedAt: new Date().toISOString(),
+    documentVersion: page.lastrevid ? String(page.lastrevid) : undefined,
     url: page.fullurl || `https://en.wikipedia.org/wiki/${encodeURIComponent(pageTitle)}`,
   };
 };
@@ -315,7 +316,6 @@ const getSectionedExtract = async (pageTitle) => {
   const cacheKey = `sectioned:${pageTitle.toLowerCase()}`;
   const cached = getCached(cacheKey);
   if (cached !== null) {
-    console.log(`[WIKI] Sectioned cache hit for "${pageTitle}"`);
     return cached;
   }
   try {
@@ -339,7 +339,6 @@ const getSectionedExtract = async (pageTitle) => {
     setCache(cacheKey, data);
     return data;
   } catch (err) {
-    console.warn(`[WIKI] Sectioned extract failed for "${pageTitle}": ${err.response?.status || err.message}`);
     return null;
   }
 };
@@ -350,25 +349,25 @@ const getTempleWikiData = async (templeName, locationCtx = {}) => {
   if (typeof locationCtx === "string") locationCtx = { address: locationCtx };
 
   const loc = parseLocation(locationCtx);
-  const cacheKey = `temple:${norm(templeName)}|${loc.city}|${loc.state}`;
+  const { research, signal } = locationCtx;
+  const cacheKey = JSON.stringify([templeName, loc.city, loc.state, loc.lat, loc.lng, !!research, locationCtx.placeId]);
   const cached = getCached(cacheKey);
   if (cached !== null) {
-    console.log(`[WIKI] Cache hit for "${templeName}" (${loc.city})`);
     return cached;
   }
 
-  console.log(`[WIKI] ── Lookup: "${templeName}" | city="${loc.city}" state="${loc.state}" coords=${loc.lat},${loc.lng} ──`);
 
-  const variants = buildSearchVariants(templeName, loc);
+  const variants = research ? [...new Set([templeName, [templeName, loc.city].filter(Boolean).join(" ")])] :
+    buildSearchVariants(templeName, loc);
   const candidateMap = new Map();
   for (const q of variants) {
-    const hits = await searchCandidates(q);
+    signal?.throwIfAborted();
+    const hits = await searchCandidates(q, signal);
     for (const h of hits) if (!candidateMap.has(h.title)) candidateMap.set(h.title, h);
-    if (candidateMap.size >= 14) break;
+    if (candidateMap.size >= 14 || (research && candidateMap.size)) break;
   }
 
   if (!candidateMap.size) {
-    console.log("[WIKI] No candidates → null");
     setCache(cacheKey, null);
     return null;
   }
@@ -376,17 +375,12 @@ const getTempleWikiData = async (templeName, locationCtx = {}) => {
   let best = null;
   for (const cand of candidateMap.values()) {
     if (hasConflictingPlace(cand, loc, templeName)) {
-      console.log(`[WIKI] ✗ REJECT "${cand.title}" — different place`);
       continue;
     }
-    const { score, breakdown, nameSim, entity } = scoreCandidate(cand, templeName, loc);
-    const coordBonus = await fetchCoordBonus(cand.title, loc);
+    const { score, nameSim, entity } = scoreCandidate(cand, templeName, loc);
+    const coordBonus = research ? 0 : await fetchCoordBonus(cand.title, loc);
     const total = score + coordBonus;
 
-    const nhay = norm(`${cand.title} ${cand.snippet || ""}`);
-    const localityMatch = loc.rawTokens.some((t) => t.length > 4 && t !== loc.state && nhay.includes(t));
-
-    console.log(`[WIKI] candidate "${cand.title}" [${entity}] → ${total} (name:${breakdown.name} city:${breakdown.city} dist:${breakdown.district} state:${breakdown.state} type:${breakdown.type} coord:${coordBonus} locality:${localityMatch})`);
 
     // A broad district/locality match is not enough to identify a named
     // temple. Without this minimum name-overlap requirement, a different
@@ -395,30 +389,25 @@ const getTempleWikiData = async (templeName, locationCtx = {}) => {
     const gatePass = nameSim >= (entity === "temple" ? 0.12 : 0.34);
 
     if (!gatePass) {
-      console.log(`[WIKI]   ↳ gate failed (sim ${(nameSim * 100).toFixed(0)}%, locality ${localityMatch})`);
       continue;
     }
     if (!best || total > best.total) best = { cand, total };
   }
 
   if (!best || best.total < CONFIDENCE_THRESHOLD) {
-    console.log(`[WIKI] ✗ Best ${best ? `"${best.cand.title}" (${best.total})` : "none"} < ${CONFIDENCE_THRESHOLD} → null`);
     setCache(cacheKey, null);
     return null;
   }
 
-  console.log(`[WIKI] ✓ ACCEPT "${best.cand.title}" (confidence ${best.total})`);
-  const data = await fetchExtract(best.cand.title);
+  const data = await fetchExtract(best.cand.title, locationCtx);
   if (!data || data.extract.trim().length < 100) {
-    console.log("[WIKI] No usable extract → null");
     setCache(cacheKey, null);
     return null;
   }
 
   // Attach the lead image (Wikimedia Commons original preferred).
-  data.image = await fetchLeadImage(data.title);
+  if (!research) data.image = await fetchLeadImage(data.title);
 
-  console.log(`[WIKI] Success — "${data.title}", ${data.extract.length} chars, image:${!!data.image}`);
   setCache(cacheKey, data);
   return data;
 };

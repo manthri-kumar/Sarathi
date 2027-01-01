@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "./DayPlanner.css";
+import QuoteBreakdown from "../components/ChatPanel/QuoteBreakdown";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
 import { API_URL } from "../config";
@@ -16,11 +17,14 @@ export default function DayPlanner() {
   const [result, setResult] =
     useState(null);
 
+  const [details,setDetails] = useState({city:"",date:"",transport:"walking",travellers:1});
+  const change = e => { setResult(null); setDetails({...details,[e.target.name]:e.target.value}); };
   const generatePlan = () => {
 
     setError("");
     setLoading(true);
 
+    if (!navigator.geolocation) { setLoading(false); setError("Location is unavailable. Try Trip Planner with a city."); return; }
     navigator.geolocation.getCurrentPosition(
 
       async (position) => {
@@ -44,12 +48,12 @@ export default function DayPlanner() {
     body: JSON.stringify({
       lat,
       lng,
-      interest
+      ...details, interest
     })
   }
 );
           if (!res.ok) {
-            throw new Error(`Day planner request failed with status ${res.status}`);
+            throw new Error((await res.json()).message || "Day planning is temporarily unavailable.");
           }
           const data =
             await res.json();
@@ -62,7 +66,7 @@ export default function DayPlanner() {
 
           console.error("Day planner request failed");
 
-          setError("We could not generate your day plan. Please try again.");
+          setError(err.message);
 
           setLoading(false);
 
@@ -112,13 +116,19 @@ export default function DayPlanner() {
 
           <div className="day-form-card">
 
-            <label>
+            <label>Current city for price checks<input className="day-input" name="city" value={details.city} onChange={change} /></label>
+            <label>Visit date<input className="day-input" name="date" type="date" value={details.date} onChange={change}/></label>
+            <label>Travellers<input className="day-input" name="travellers" type="number" min="1" max="50" value={details.travellers} onChange={change}/></label>
+            <label>Local travel<select className="day-input" name="transport" value={details.transport} onChange={change}>
+              <option value="walking">Walk</option><option value="car">Car</option><option value="bus">Bus</option>
+            </select></label>
+            <label htmlFor="day-interest">
               What are you interested in?
             </label>
 
             <select
               className="day-input"
-              value={interest}
+              id="day-interest" value={interest}
               onChange={(e) =>
                 setInterest(
                   e.target.value
@@ -191,19 +201,8 @@ export default function DayPlanner() {
                 </span>
               </div>
 
-              <div className="stats-row">
-                <span>
-                  Estimated Cost
-                </span>
-
-                <span>
-                  ₹
-                  {
-                    result.stats
-                      .estimatedTravelCost
-                  }
-                </span>
-              </div>
+              <QuoteBreakdown pricing={result.pricing} />
+              <p>Suggested order only. Confirm opening hours and travel times before leaving.</p>
 
             </div>
 

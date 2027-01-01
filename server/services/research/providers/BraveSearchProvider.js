@@ -11,7 +11,7 @@ class BraveSearchProvider {
     this.name = "brave";
   }
 
-  async search(query, { maxResults = 5, freshness = null } = {}) {
+  async search(query, { maxResults = 5, freshness = null, signal } = {}) {
     if (!this.apiKey) throw new ProviderError("PROVIDER_NOT_CONFIGURED", "Web research provider is not configured.");
     if (typeof query !== "string" || query.trim().length < 2) throw new ProviderError("INVALID_QUERY", "Research query is invalid.");
 
@@ -20,6 +20,7 @@ class BraveSearchProvider {
         params: { q: query.trim().slice(0, 500), count: Math.max(1, Math.min(10, Number(maxResults) || 5)), freshness: freshness || undefined },
         headers: { Accept: "application/json", "X-Subscription-Token": this.apiKey },
         timeout: this.timeoutMs,
+        signal, maxRedirects: 0,
         maxContentLength: 1_000_000,
       });
 

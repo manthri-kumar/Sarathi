@@ -2,6 +2,7 @@
 
 const { research } = require("../services/researchService");
 const { calculateBudgetPlan } = require("../services/budget/BudgetCalculationService");
+const { manualExpenses } = require("../services/budget/BudgetIntelligenceService");
 
 const validQuestion = (value) => typeof value === "string" && value.trim().length >= 2 && value.trim().length <= 1_000;
 
@@ -40,7 +41,16 @@ const researchTrip = async (req, res) => {
 
 const planBudget = (req, res) => {
   if (!Array.isArray(req.body?.expenses)) return res.status(400).json({ error: "expenses must be an array." });
-  return res.json({ success: true, budget: calculateBudgetPlan(req.body) });
+  try {
+    const manual = manualExpenses(req.body.expenses);
+    // A client-supplied classification or source ID is never provider evidence.
+    const budget = calculateBudgetPlan({ budget: req.body.budget, travellers: req.body.travellers,
+      expenses: manual.entries.map(item => ({ ...item, classification: "estimated" })) });
+    budget.budgetStatus = "partial";
+    return res.json({ success: true, budget, manual });
+  } catch {
+    return res.status(400).json({ error: "Enter valid manual expenses in INR." });
+  }
 };
 
 module.exports = { doResearch, researchTemple, researchTrip, planBudget };

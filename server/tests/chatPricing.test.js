@@ -35,11 +35,12 @@ test("legacy fare functions return no fare without a complete search and RailRad
 test("chat keeps Kerala trip context, prices only dated choices and saves the confirmed itinerary without expired offers", async (t) => {
   const requests = [];
   registerProvider({
-    id: "offline-transport-fixture", categories: ["transport"],
+    id: "offline-transport-fixture", authorized: true, categories: ["transport"],
     async search(request) {
       requests.push(request);
       return request.transport === "bus" ? [{
-        category: "transport", amount: 470, taxes: 30, currency: "INR",
+        category: "transport", amount: 470, taxes: 30, fees: 0, currency: "INR",
+        scope: request, quoteId: "test-transport", expiresAt: new Date(Date.now() + 60000).toISOString(),
         classification: "live", availability: "available", coverage: "requested_trip",
         retrievedAt: new Date(Date.now() - 1000).toISOString(), sourceUrl: "https://example.test/fixture",
       }] : [];

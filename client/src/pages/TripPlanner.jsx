@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./TripPlanner.css";
+import QuoteBreakdown from "../components/ChatPanel/QuoteBreakdown";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
 import { API_URL } from "../config";
@@ -9,6 +10,7 @@ export default function TripPlanner() {
   const [error, setError] = useState("");
 
   const [form, setForm] = useState({
+    mode:"destination", interest:"", rooms:"", flexibleDates:false, compareTransport:"", compareHotel:"",
     origin: "",
     destination: "",
     days: "",
@@ -22,9 +24,35 @@ export default function TripPlanner() {
   });
 
   const [result, setResult] = useState(null);
-  useEffect(() => { setResult(null); }, [form]);
+  const pending = useRef();
+  const [manual,setManual] = useState({label:"",amount:""});
+  const [comparison,setComparison] = useState(null);
+  useEffect(() => {
+    setResult(null); setComparison(null); setError(""); setLoading(false);
+    return () => pending.current?.abort();
+  }, [form,manual]);
+  async function compare() {
+    pending.current?.abort();
+    const controller = pending.current = new AbortController();
+    setLoading(true); setError(""); setComparison(null);
+    try {
+      const response = await fetch(API_URL+"/api/pricing/compare",{
+        method:"POST",signal:controller.signal,
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+localStorage.getItem("token")},
+        body:JSON.stringify({...form,compareDestinations:true,
+          rooms:form.hotelType==="none" || +form.days===1 ? undefined : form.rooms,
+          manualExpenses:manual.amount!=="" ? [manual] : []})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Comparison unavailable. Check the details and try again.");
+      if (!controller.signal.aborted) setComparison(data);
+    } catch (err) { if (!controller.signal.aborted) setError(err.message); }
+    finally { if (!controller.signal.aborted) setLoading(false); }
+  }
 
   const generateTrip = async (nextForm = form) => {
+    pending.current?.abort();
+    const controller = pending.current = new AbortController();
     try {
       setLoading(true);
       setError("");
@@ -53,7 +81,8 @@ export default function TripPlanner() {
       "Content-Type": "application/json",
       Authorization: `Bearer ${localStorage.getItem("token") || ""}`
     },
-    body: JSON.stringify(nextForm)
+    signal:controller.signal,
+    body: JSON.stringify({...nextForm,rooms:nextForm.hotelType==="none" || days===1 ? undefined : nextForm.rooms})
   }
 );
 
@@ -70,19 +99,19 @@ export default function TripPlanner() {
           const researchRes = await fetch(`${API_URL}/api/trip-planner/research`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-            body: JSON.stringify(nextForm),
+            signal:controller.signal, body: JSON.stringify(nextForm),
           });
           if (researchRes.ok) research = await researchRes.json();
         } catch {
-          // Research adds context, but the completed cost estimate must remain usable.
+          // Research adds context, but the completed visit schedule must remain usable.
         }
       }
-      setResult({ ...data, research });
+      if (!controller.signal.aborted) setResult({ ...data, research });
     } catch (err) {
-      console.error("Trip planner request failed");
+      if (controller.signal.aborted) return;
       setError(err.message || "We could not generate your trip. Please check your details and try again.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
@@ -104,14 +133,15 @@ export default function TripPlanner() {
 
 <div className="trip-page">
       <div className="trip-header">
-        <h1>Sarathi Trip Planner</h1>
+        <h1>Budget Explorer</h1>
         <p>
-          Plan your perfect trip within your
-          budget with an illustrative cost estimate
+          Choose a destination or start with your budget. Only verified prices count toward the trip total.
         </p>
       </div>
 
       <div className="trip-form-card">
+        <div className="budget-mode">{[["destination","I know where to go"],["budget","Find destinations"]].map(([value,label])=>
+          <button key={value} aria-pressed={form.mode===value} onClick={()=>setForm({...form,mode:value,destination:""})}>{label}</button>)}</div>
 
         <div className="trip-grid">
           <div>
@@ -121,7 +151,7 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label htmlFor="trip-destination">Destination</label>
+            <label htmlFor="trip-destination">{form.mode==="budget" ? "Destination (optional)" : "Destination"}</label>
             <input
               id="trip-destination"
               className="trip-input"
@@ -224,9 +254,14 @@ export default function TripPlanner() {
               <option value="budget">Budget</option>
               <option value="standard">Standard</option>
               <option value="luxury">Luxury</option>
+              <option value="none">No hotel needed</option>
             </select>
           </div>
 
+          {form.hotelType!=="none" && +form.days!==1 && <label>Rooms<input type="number" min="1" max={form.travellers || 50} className="trip-input" value={form.rooms} onChange={e=>setForm({...form,rooms:e.target.value})}/></label>}
+          <label>Interest<select className="trip-input" value={form.interest} onChange={e=>setForm({...form,interest:e.target.value})}>
+            <option value="">Any interest</option>{["nature","temple","heritage","beach","food","adventure","family"].map(x=><option key={x}>{x}</option>)}
+          </select></label>
           <div>
             <label htmlFor="round-trip">Return journey</label>
             <input id="round-trip" type="checkbox" checked={form.roundTrip} onChange={(e) => setForm({ ...form, roundTrip: e.target.checked })} />
@@ -234,15 +269,26 @@ export default function TripPlanner() {
 
         </div>
 
-        <button
+        <details className="budget-options">
+          <summary>Compare options and enter your own expenses</summary>
+          <label>Also compare transport<select className="trip-input" value={form.compareTransport} onChange={e=>setForm({...form,compareTransport:e.target.value})}>
+            <option value="">Selected mode only</option>{["train","bus","flight","car"].map(x=><option key={x}>{x}</option>)}</select></label>
+          <label>Also compare accommodation<select className="trip-input" value={form.compareHotel} onChange={e=>setForm({...form,compareHotel:e.target.value})}>
+            <option value="">Selected stay only</option>{["budget","standard","luxury"].map(x=><option key={x}>{x}</option>)}</select></label>
+          <label><input type="checkbox" checked={form.flexibleDates} onChange={e=>setForm({...form,flexibleDates:e.target.checked})}/> Check a day earlier and later</label>
+          <label>Personal expense<input className="trip-input" value={manual.label} maxLength={80} onChange={e=>setManual({...manual,label:e.target.value})}/></label>
+          <label>Personal amount (₹)<input className="trip-input" type="number" min="0" step="0.01" value={manual.amount} onChange={e=>setManual({...manual,amount:e.target.value})}/></label>
+        </details>
+        <button className="generate-btn" onClick={compare} disabled={loading}>{loading ? "Checking…" : comparison ? "Refresh comparisons" : form.mode==="budget" ? "Find destinations" : "Compare trip options"}</button>
+        {form.destination.trim() && <button
           className="generate-btn"
           onClick={() => generateTrip()}
           disabled={loading}
         >
           {loading
             ? "Generating..."
-            : "Estimate Trip"}
-        </button>
+            : "Plan visits"}
+        </button>}
 
       </div>
 
@@ -252,25 +298,26 @@ export default function TripPlanner() {
         </div>
       )}
 
-      {result?.pricing && <div className="budget-card" aria-live="polite">
-        <h2>Available travel prices</h2>
-        <p>{result.pricing.quotes?.length ? "Source-backed prices retrieved for this search. Recheck availability and total payable price before booking." : "No live booking prices are available for this search yet."}</p>
-        {result.pricing.selectedQuotes?.map((quote) => <div className="budget-row" key={`${quote.provider}-${quote.category}`}>
-          <span>{quote.label} · {quote.provider} · {quote.classification}</span>
-          <span>₹{quote.total.toLocaleString()} incl. ₹{quote.taxes.toLocaleString()} tax</span>
-          <small>Updated {new Date(quote.retrievedAt).toLocaleString()}</small>
-          <a href={quote.sourceUrl} target="_blank" rel="noreferrer">Provider source</a>
-          {quote.bookingUrl && <a href={quote.bookingUrl} target="_blank" rel="noreferrer">Check booking</a>}
-        </div>)}
-        {result.pricing.quotedSubtotal > 0 && <p>Quoted subtotal: ₹{result.pricing.quotedSubtotal.toLocaleString()}</p>}
-        {result.pricing.missing?.length > 0 && <p role="status">Missing prices: {result.pricing.missing.join(", ")}. This trip cannot be called within budget.</p>}
-        {result.pricing.completeTotal != null && <p>Complete quoted total: ₹{result.pricing.completeTotal.toLocaleString()} · {result.pricing.budgetStatus === "within" ? "Within budget at retrieval time" : "Over budget"}</p>}
+      {comparison && <div className="budget-card">
+        <h2>Trip options</h2>
+        {!comparison.comparisons.length && <p role="status">We don’t have suggestions from this city yet. Add a destination to compare.</p>}
+        {comparison.manual?.entries.map((entry,i)=><p key={i}>Your expense · {entry.label} · ₹{entry.total.toLocaleString("en-IN")} (excluded from quotes)</p>)}
+        {comparison.comparisons.map(({request,pricing},index)=><article className="budget-choice" key={index}>
+          <h3>{request.destination}</h3>
+          <p>{request.days} days · {request.transport} · {request.hotelType==="none"?"No stay":request.hotelType+" stay"} · {request.startDate || "Dates open"}</p>
+          <QuoteBreakdown pricing={pricing}/>
+          <button onClick={()=>setForm({...form,...request,rooms:request.rooms || "",startDate:request.startDate || "",endDate:request.endDate || "",interest:request.interest || "",mode:"destination"})}>Choose {request.destination}</button>
+        </article>)}
+      </div>}
+      {result?.pricing && <div className="budget-card"><h2>Travel prices</h2>
+        {result.warning && <p>{result.warning}</p>}
+        <QuoteBreakdown pricing={result.pricing}/>
       </div>}
 
       {result?.research && (
         <div className="budget-card research-summary" aria-live="polite">
           <h2>Research status</h2>
-          <p>{result.research.status === "complete" ? "Source-backed research is available for this plan." : "Research is partial; review the listed sources and assumptions."}</p>
+          <p>{result.research.status === "complete" ? "Source-backed research is available for this plan." : "Some details are unverified. Review the sources before travelling."}</p>
           {result.research.sources?.length > 0 && (
             <ul>
               {result.research.sources.slice(0, 5).map((source) => (

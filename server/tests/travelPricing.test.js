@@ -39,10 +39,13 @@ test("an already over-budget quote is exceeded even with missing categories", ()
 
 test("provider errors and invalid prices remain unavailable", async () => {
   const providers = [
-    { id: "broken", categories: ["transport"], search: async () => { throw new Error("provider down"); } },
-    { id: "test", categories: ["transport"], search: async () => [live, { ...live, amount: -1 }] },
+    { id: "broken", authorized: true, categories: ["transport"], search: async () => { throw new Error("provider down"); } },
+    { id: "test", authorized: true, categories: ["transport"], search: async request => [
+      { ...live, quoteId: "bus-1", fees: 0, scope: request }, { ...live, quoteId: "bus-2", fees: 0, scope: request, amount: -1 },
+    ] },
   ];
-  const result = await searchTravelPrices({ budget: 6000 }, { providers, now });
+  const result = await searchTravelPrices({ budget: 6000, origin: "Kochi", destination: "Alappuzha",
+    travellers: 2, transport: "bus", startDate: "2027-01-10", endDate: "2027-01-12" }, { providers, now });
   assert.equal(result.quotes.length, 1);
   assert.equal(result.quotes[0].provider, "test");
   assert.equal(result.budgetStatus, "incomplete");

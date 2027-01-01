@@ -1,3 +1,5 @@
+const { pricingForPlan } = require("../services/budget/BudgetIntelligenceService");
+const { city, integer } = require("../services/pricing/PricingRequest");
 const axios = require("axios");
 const { photoProxyUrl } = require("../services/placePhotoService");
 
@@ -5,7 +7,7 @@ exports.generateDayPlan = async (req, res) => {
   try {
     const { lat, lng, interest } = req.body;
 
-    if (!lat || !lng) {
+    if (lat == null || lng == null || !["number","string"].includes(typeof lat) || !["number","string"].includes(typeof lng)) {
       return res.status(400).json({
         success: false,
         message: "Location not provided"
@@ -30,6 +32,8 @@ exports.generateDayPlan = async (req, res) => {
       keywordMap[interest] ||
       "tourist attraction";
 
+    const key = process.env.GOOGLE_PLACES_KEY || process.env.GOOGLE_API_KEY;
+    if (!key) return res.status(503).json({message:"Nearby places are unavailable. Try the Trip Planner with a city instead."});
     const placesRes = await axios.get(
       "https://maps.googleapis.com/maps/api/place/nearbysearch/json",
       {
@@ -37,14 +41,15 @@ exports.generateDayPlan = async (req, res) => {
           location: `${latitude},${longitude}`,
           radius: 15000,
           keyword,
-          key: process.env.GOOGLE_API_KEY
+          key
         },
         timeout: 10000
       }
     );
 
     const places =
-      placesRes.data.results
+      (placesRes.data.results || [])
+        .filter(p => Number.isFinite(p.geometry?.location?.lat) && Number.isFinite(p.geometry?.location?.lng))
         .slice(0, 12)
         .map((p) => {
 
@@ -78,8 +83,13 @@ exports.generateDayPlan = async (req, res) => {
       });
     }
 
+    const town = city(req.body.city);
+    const pricing = await pricingForPlan({dayPlan:true, origin:town,destination:town,
+      days:1, hotelType:"none", transport:req.body.transport, travellers:integer(req.body.travellers,50),
+      startDate:req.body.date,endDate:req.body.date,placeIds:places.slice(0,4).map(p=>p.placeId).filter(Boolean)},
+      {dayPlan:true});
     res.json({
-      success: true,
+      success: true, pricing,
 
       schedule: {
         morning: places[0],
@@ -99,7 +109,7 @@ exports.generateDayPlan = async (req, res) => {
 
     console.error(
       "Day Planner Error:",
-      err.message
+      err.name
     );
 
     res.status(500).json({

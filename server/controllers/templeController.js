@@ -7,26 +7,19 @@
  * from Google Places) — never on the user's browser location. User location
  * is used solely by nearby-services.
  *
- * Enriched pipeline: Wikipedia (validated) → structured History story +
- * rituals/festivals by heading. NO AI for these tabs. Gemini supplies only
- * practical Overview/Darshan/Travel fields (non-fatal on failure).
+ * Profiles and guide replies use the same Place ID and reviewed source passages.
  */
 
 const axios    = require("axios");
-const askGroq  = require("../services/groqService.js");
-const { askGemini, getEnrichedTempleData } = require("../services/templeDataService");
 const { searchTempleVideos }               = require("../services/youtubeService");
-const { getTempleWikiData }                = require("../services/wikipediaService");
-const { extractSections, getSectionForQuestion } = require("../services/sectionExtractor");
-const { buildTemplePrompt }                = require("../services/templePromptBuilder");
+const { buildTimeline } = require("../services/templeTimeline");
+const { policyFor, present } = require("../services/research/heritageGuide");
 const { research }                         = require("../services/researchService");
 const { resolveTempleIdentity }            = require("../services/research/templeIdentity");
 const { matchesNamedTemple }               = require("../services/templeSearchFilter");
-const { buildTimeline }                    = require("../services/templeTimeline");
 const { makeSuggestions } = require("../services/ChatSuggestionService");
 const { requestSignal, setChatLanguage } = require("../services/ChatRequestContext");
 const { languageFor } = require("../services/ChatLanguageService");
-const { sanitizeGuideReply } = require("../services/ChatReply");
 const chatTransport = require("../services/ChatTransport");
 const { photoProxyUrl }                    = require("../services/placePhotoService");
 
@@ -39,7 +32,7 @@ const shapePlace = (place) => ({
   name:         place.name,
   address:      place.formatted_address || place.vicinity || null,
   rating:       place.rating            || null,
-  totalRatings: place.user_ratings_total || 0,
+  totalRatings: place.user_ratings_total ?? null,
   lat:          place.geometry?.location?.lat ?? null,
   lng:          place.geometry?.location?.lng ?? null,
   photo:        place.photos?.[0]?.photo_reference
@@ -49,168 +42,7 @@ const shapePlace = (place) => ({
   types:   place.types || [],
 });
 
-/* ── Sentence-safe truncation ────────────────────────────────── */
-const capText = (text, max) => {
-  if (!text || text.length <= max) return (text || "").trim();
-  const cut = text.lastIndexOf(". ", max);
-  return cut > max * 0.6 ? text.substring(0, cut + 1).trim() : text.substring(0, max).trim() + "…";
-};
 
-/* ── Parse a Wikipedia plaintext extract into [{ heading, text }] ── */
-const parseWikiSections = (extract) => {
-  const lines = extract.split("\n");
-  const sections = [];
-  let current = { heading: "Introduction", body: [] };
-
-  const isHeading = (line) => {
-    const t = line.trim();
-    if (!t) return false;
-    if (t.length > 60) return false;
-    if (/[.:!?]$/.test(t)) return false;
-    if (t.split(/\s+/).length > 6) return false;
-    return /^[A-Z]/.test(t);
-  };
-
-  for (const line of lines) {
-    if (isHeading(line)) {
-      if (current.body.join("").trim()) sections.push(current);
-      current = { heading: line.trim(), body: [] };
-    } else {
-      current.body.push(line);
-    }
-  }
-  if (current.body.join("").trim()) sections.push(current);
-
-  return sections.map((s) => ({
-    heading: s.heading,
-    text: s.body.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
-  }));
-};
-
-/* ── Tab keyword maps (rituals/festivals) ────────────────────── */
-const TAB_KEYWORDS = {
-  rituals: [
-    "ritual", "worship", "pooja", "puja", "darshan", "seva", "sevas",
-    "religious practice", "religious significance", "temple service",
-    "tradition", "daily routine", "offering", "prayer",
-  ],
-  festivals: [
-    "festival", "celebration", "annual", "utsavam", "brahmotsavam",
-    "event", "fair", "jatra", "yatra", "feast",
-  ],
-};
-
-const matchTab = (heading, tab) => {
-  const h = heading.toLowerCase();
-  return TAB_KEYWORDS[tab].some((kw) => h.includes(kw));
-};
-
-const buildTabContent = (sections, tab) => {
-  const parts = [];
-  for (const s of sections) {
-    if (matchTab(s.heading, tab) && s.text.trim().length > 40) {
-      parts.push(`${s.heading}\n${s.text.trim()}`);
-    }
-  }
-  return capText(parts.join("\n\n").trim(), 6000);
-};
-
-/* ── Split a section body into readable paragraphs ───────────── */
-const splitParagraphs = (text) => {
-  if (!text) return [];
-  const rawParas = text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
-  const out = [];
-  for (const p of rawParas) {
-    if (p.length <= 600) { out.push(p); continue; }
-    const sentences = p.match(/[^.!?]+[.!?]+/g) || [p];
-    let buf = "";
-    for (const s of sentences) {
-      if ((buf + s).length > 400 && buf) { out.push(buf.trim()); buf = ""; }
-      buf += s;
-    }
-    if (buf.trim()) out.push(buf.trim());
-  }
-  return out;
-};
-
-/* ── Build one story section { title, content[] } or null ────── */
-const buildSection = (sections, headingKeywords, displayTitle) => {
-  const match = sections.find((s) =>
-    headingKeywords.some((kw) => s.heading.toLowerCase().includes(kw))
-  );
-  if (!match || match.text.trim().length < 60) return null;
-  const paras = splitParagraphs(match.text);
-  if (!paras.length) return null;
-  return { title: displayTitle, content: paras, _heading: match.heading };
-};
-
-/* ── Extract short "interesting facts" (Wikipedia-only) ───────── */
-const buildFacts = (sections) => {
-  const blob = sections.map((s) => s.text).join(" ");
-  const sentences = blob.match(/[^.!?]+[.!?]+/g) || [];
-  const FACT_RE = /\b(only|first|largest|richest|self-manifest|swayambhu|oldest|tallest|unique|west-facing|east-facing|seven hills|footprint|gold|tonnes|acres|hectares)\b/i;
-  const facts = [];
-  const seen = new Set();
-  for (const s of sentences) {
-    const t = s.trim();
-    if (t.length < 30 || t.length > 180) continue;
-    if (!FACT_RE.test(t)) continue;
-    const n = t.toLowerCase();
-    if (seen.has(n)) continue;
-    seen.add(n);
-    facts.push(t);
-    if (facts.length >= 6) break;
-  }
-  return facts.length ? facts : null;
-};
-
-/* ── Build the full structured history story object ──────────── */
-const buildHistoryStory = (sections, sourceUrl) => {
-  const originStory = buildSection(
-    sections, ["origin", "legend", "mythology", "story"], "Why This Temple Exists"
-  );
-  let legend = buildSection(
-    sections, ["legend", "sacred", "belief"], "Sacred Legend"
-  );
-  if (legend && originStory && legend._heading === originStory._heading) legend = null;
-
-  const historicalConstruction = buildSection(
-    sections, ["history", "construction", "background"], "Historical Construction"
-  );
-  const architecture = buildSection(
-    sections, ["architecture", "design", "structure"], "Temple Architecture"
-  );
-  const spiritualImportance = buildSection(
-    sections, ["significance", "importance", "pilgrimage", "religious"], "Spiritual Importance"
-  );
-  const interestingFacts = buildFacts(sections);
-  const timeline = buildTimeline(sections);
-
-  const hasAny = originStory || legend || historicalConstruction ||
-                 architecture || spiritualImportance;
-
-  let content = "";
-  if (!hasAny) {
-    const intro = sections.find((s) => s.heading === "Introduction");
-    if (intro?.text) content = splitParagraphs(intro.text).join("\n\n");
-  }
-
-  const clean = (s) => (s ? { title: s.title, content: s.content } : null);
-
-  return {
-    originStory:            clean(originStory),
-    legend:                 clean(legend),
-    historicalConstruction: clean(historicalConstruction),
-    architecture:           clean(architecture),
-    spiritualImportance:    clean(spiritualImportance),
-    interestingFacts,
-    timeline,
-    content,
-    sources: sourceUrl ? [sourceUrl] : [],
-  };
-};
-
-/* ── GET NEARBY TEMPLES ──────────────────────────────────────── */
 const getNearbyTemples = async (req, res) => {
   const { lat, lng, radius = 10000 } = req.query;
   if (!lat || !lng)       return res.status(400).json({ error: "lat and lng required" });
@@ -218,20 +50,20 @@ const getNearbyTemples = async (req, res) => {
 
   try {
     const response = await axios.get(`${PLACES_BASE}/nearbysearch/json`, {
+      timeout:8000, maxRedirects:0,
       params: { location: `${lat},${lng}`, radius: Number(radius), keyword: "temple", type: "hindu_temple", key: GOOGLE_PLACES_KEY },
     });
 
-    const { status, error_message, results = [], next_page_token } = response.data;
-    console.log("[TEMPLE] status:", status, "| count:", results.length);
+    const { status, results = [], next_page_token } = response.data;
 
-    if (status === "REQUEST_DENIED")   return res.status(403).json({ error: "API key denied", detail: error_message });
+    if (status === "REQUEST_DENIED")   return res.status(403).json({ error: "Place lookup unavailable." });
     if (status === "OVER_QUERY_LIMIT") return res.status(429).json({ error: "Quota exceeded" });
     if (status === "ZERO_RESULTS")     return res.json({ temples: [], nextPageToken: null });
     if (status !== "OK")               return res.status(500).json({ error: `Places API: ${status}` });
 
     return res.json({ temples: results.map(shapePlace), nextPageToken: next_page_token || null });
   } catch (err) {
-    console.error("[TEMPLE] Error:", err.message);
+    console.error("[TEMPLE] Error:", err.name);
     return res.status(500).json({ error: "Failed to fetch temples" });
   }
 };
@@ -243,20 +75,22 @@ const getNearbyTemples = async (req, res) => {
    merges + de-dupes. User location is intentionally NOT used. */
 const searchTemples = async (req, res) => {
   const { query } = req.query;
-  if (!query) return res.status(400).json({ error: "query required" });
+  if (typeof query !== "string" || !query.trim() || query.length>180) return res.status(400).json({ error: "query required" });
 
+  if (!GOOGLE_PLACES_KEY) return res.status(503).json({error:"Place lookup unavailable."});
   const runTextSearch = async (q) => {
     try {
       const r = await axios.get(`${PLACES_BASE}/textsearch/json`, {
+        timeout:8000, maxRedirects:0,
         params: { query: q, key: GOOGLE_PLACES_KEY },
       });
       if (r.data.status === "REQUEST_DENIED") {
-        console.error("[SEARCH] REQUEST_DENIED:", r.data.error_message);
+        console.error("[SEARCH] REQUEST_DENIED");
         return [];
       }
       return r.data.results || [];
     } catch (e) {
-      console.error(`[SEARCH] textsearch "${q}" failed:`, e.message);
+      console.error("[SEARCH] request failed",e.code);
       return [];
     }
   };
@@ -278,10 +112,9 @@ const searchTemples = async (req, res) => {
       if (isTemple && matchesNamedTemple(query, place.name)) merged.push(shapePlace(place));
     }
 
-    console.log(`[SEARCH] "${query}" → ${merged.length} temples (name:${asName.length} place:${asPlace.length})`);
     return res.json({ temples: merged.slice(0, 20) });
   } catch (err) {
-    console.error("[SEARCH] Error:", err.message);
+    console.error("[SEARCH] Error:", err.name);
     return res.status(500).json({ error: "Search failed" });
   }
 };
@@ -292,20 +125,25 @@ const getTempleDetails = async (req, res) => {
   if (!placeId) return res.status(400).json({ error: "placeId required" });
 
   try {
+    if (!GOOGLE_PLACES_KEY) return res.status(503).json({error:"Place information unavailable."});
     const response = await axios.get(`${PLACES_BASE}/details/json`, {
+      timeout:8000, maxRedirects:0,
       params: {
         place_id: placeId,
-        fields:   "name,rating,formatted_address,formatted_phone_number,website,opening_hours,photos,geometry,user_ratings_total,url,reviews,types",
+        fields:   "place_id,name,rating,formatted_address,formatted_phone_number,website,opening_hours,photos,geometry,user_ratings_total,url,reviews,types",
         key:      GOOGLE_PLACES_KEY,
       },
     });
 
-    const { status, error_message, result: place } = response.data;
-    console.log("[DETAILS] status:", status);
+    const { status, result: place } = response.data;
 
-    if (status === "REQUEST_DENIED") return res.status(403).json({ error: error_message });
+    if (status === "REQUEST_DENIED") return res.status(403).json({ error: "Places request denied" });
     if (!place)                      return res.status(404).json({ error: "Temple not found" });
 
+    if ((place.place_id && place.place_id !== placeId) ||
+        !place.types?.some(type => ["hindu_temple","place_of_worship"].includes(type))) {
+      return res.status(404).json({error:"Temple identity could not be confirmed."});
+    }
     const photos = (place.photos || []).slice(0, 10).map(
       (p) => photoProxyUrl(p.photo_reference, 1200)
     ).filter(Boolean);
@@ -316,15 +154,15 @@ const getTempleDetails = async (req, res) => {
         name:         place.name,
         address:      place.formatted_address,
         phone:        place.formatted_phone_number || null,
-        website:      place.website                || null,
+        website:      /^https:\/\//i.test(place.website) ? place.website : null,
         rating:       place.rating                 || null,
-        totalRatings: place.user_ratings_total     || 0,
+        totalRatings: place.user_ratings_total     ?? null,
         lat:          place.geometry?.location?.lat ?? null,
         lng:          place.geometry?.location?.lng ?? null,
         openingHours: place.opening_hours?.weekday_text || [],
         openNow:      place.opening_hours?.open_now     ?? null,
         photos,
-        mapsUrl: place.url || null,
+        mapsUrl: /^https:\/\//i.test(place.url) ? place.url : null,
         types:   place.types || [],
         reviews: (place.reviews || []).slice(0, 5).map((r) => ({
           author: r.author_name, rating: r.rating, text: r.text,
@@ -333,82 +171,36 @@ const getTempleDetails = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("[DETAILS] Error:", err.message);
+    console.error("[DETAILS] Error:", err.name);
     return res.status(500).json({ error: "Failed to fetch details" });
   }
 };
 
 /* ── GET ENRICHED DATA ───────────────────────────────────────── */
 const getEnrichedTemple = async (req, res) => {
-  console.log("[ENRICH-RECV] req.query:", req.query);   // proves what the backend received
-  const { name, address, lat, lng } = req.query;
-  if (!name) return res.status(400).json({ error: "name required" });
-
   try {
-    console.log(`[ENRICH] Building enriched data for: ${name}`);
-
-    // Location context OBJECT (never a bare string) — TEMPLE coords only.
-    const wikiData = await getTempleWikiData(name, {
-      address: address || "",
-      lat: lat ? Number(lat) : null,
-      lng: lng ? Number(lng) : null,
-    }).catch((e) => {
-      console.error("[ENRICH] Wiki fetch failed (non-fatal):", e.message);
-      return null;
-    });
-
-    let history = {
-      originStory: null, legend: null, historicalConstruction: null,
-      architecture: null, spiritualImportance: null,
-      interestingFacts: null, timeline: null, content: "", sources: [],
+    const identity = await resolveTempleIdentity(req.query.placeId, { signal: requestSignal() });
+    const policy = { ...policyFor(identity,"history","en"), profile:true };
+    const result = await research("History, architecture, deity, festivals, rituals and tradition", policy);
+    if (requestSignal()?.aborted) return;
+    const section = topics => {
+      const claims = result.claims.filter(c => topics.includes(c.topic));
+      const ids = new Set(claims.flatMap(c => c.supportingSourceIds));
+      return { content:claims.map(c => c.text).join("\n\n"),
+        sources:result.sources.filter(doc=>ids.has(doc.sourceId)).map(doc=>doc.url) };
     };
-    let rituals   = { content: "", sources: [] };
-    let festivals = { content: "", sources: [] };
-
-    if (wikiData?.extract) {
-      const sections    = parseWikiSections(wikiData.extract);
-      const wikiSources = [wikiData.url].filter(Boolean);
-
-      console.log("[ENRICH] Available sections:", sections.map((s) => s.heading));
-
-      history = buildHistoryStory(sections, wikiData.url);
-
-      const ritualsContent   = buildTabContent(sections, "rituals");
-      const festivalsContent  = buildTabContent(sections, "festivals");
-      if (ritualsContent)   rituals   = { content: ritualsContent,   sources: wikiSources };
-      if (festivalsContent) festivals = { content: festivalsContent, sources: wikiSources };
-
-      console.log("[ENRICH] history sections present:",
-        Object.entries(history)
-          .filter(([k, v]) => v && !["sources", "content"].includes(k))
-          .map(([k]) => k));
-    } else {
-      console.log("[ENRICH] No verified Wikipedia article — knowledge tabs empty");
-    }
-
-    const wikiContext = wikiData?.extract
-      ? `\n\nVerified Wikipedia extract:\n${wikiData.extract.substring(0, 3000)}`
-      : "";
-
-    let practical = null;
-    try {
-      practical = await getEnrichedTempleData(name, address || "India", wikiContext);
-    } catch (e) {
-      console.error("[ENRICH] Practical enrichment failed (non-fatal):", e.message);
-    }
-
     return res.json({
-      overview:          practical?.overview          || {},
-      darshan:           practical?.darshan           || {},
-      travel:            practical?.travel            || {},
-      spiritualPurposes: practical?.spiritualPurposes || [],
-      history,
-      rituals,
-      festivals,
+      placeId:identity.placeId,
+      timeline:result.claims.filter(c => c.topic === "history" && !c.uncertainty)
+        .flatMap(c => (buildTimeline([c]) || []).map(event => ({...event,description:c.text,supportingSourceIds:c.supportingSourceIds})))
+        .sort((a,b)=>parseInt(a.title,10)-parseInt(b.title,10)),
+      overview:{}, darshan:{}, travel:{}, spiritualPurposes:[],
+      history:section(["history","architecture","inscription","significance","deity","legend","disputed"]),
+      festivals:section(["festival"]),rituals:section(["ritual"]), evidence:result,
     });
-  } catch (err) {
-    console.error("[ENRICH] Error:", err.message);
-    return res.status(500).json({ error: "Enrichment failed" });
+  } catch (error) {
+    if (!requestSignal()?.aborted) return res.status(error instanceof RangeError ? 400 : 503)
+      .json({error:"Temple identity or source information is unavailable."});
   }
 };
 
@@ -420,7 +212,7 @@ const getTempleVideos = async (req, res) => {
     const videos = await searchTempleVideos(name);
     return res.json({ videos });
   } catch (err) {
-    console.error("[VIDEOS] Error:", err.message);
+    console.error("[VIDEOS] Error:", err.name);
     return res.status(500).json({ error: "Videos fetch failed" });
   }
 };
@@ -433,6 +225,7 @@ const getNearbyServicePlaces = async (req, res) => {
   const fetchType = async (type, keyword) => {
     try {
       const r = await axios.get(`${PLACES_BASE}/nearbysearch/json`, {
+        timeout:8000, maxRedirects:0,
         params: { location: `${lat},${lng}`, radius: 2000, type, keyword, key: GOOGLE_PLACES_KEY },
       });
       return (r.data.results || []).slice(0, 4).map((p) => ({
@@ -448,13 +241,14 @@ const getNearbyServicePlaces = async (req, res) => {
     }
   };
 
-  const [hotels, restaurants, parking] = await Promise.all([
+  const [hotels, restaurants, parking, attractions] = await Promise.all([
     fetchType("lodging", "hotel"),
     fetchType("restaurant", "restaurant"),
     fetchType("parking", "parking"),
+    fetchType("tourist_attraction","tourist attraction"),
   ]);
 
-  return res.json({ hotels, restaurants, parking });
+  return res.json({ hotels, restaurants, parking, attractions });
 };
 
 /* ══════════════════════════════════════════════════════════════
@@ -469,80 +263,20 @@ const templeChat = async (req, res) => {
   const language = languageFor(message, ["hi", "te"].includes(req.body.language) ? req.body.language : "en");
   setChatLanguage(language);
   let identity;
-  try { identity = await resolveTempleIdentity(placeId); }
+  try { identity = await resolveTempleIdentity(placeId, {signal:requestSignal()}); }
   catch (error) {
     return res.status(error instanceof RangeError ? 400 : 503).json({ error: "Selected temple could not be verified by Place ID" });
   }
-  const { name: templeName, address, lat, lng, openNow } = identity;
+  const templeName = identity.name;
 
   const send = (payload) => output.send({ ...payload, language, followUps: makeSuggestions({
     query: message, session: { activePlace: templeName, activePlaceType: "temple", language }, response: payload,
   }) });
   if (requestSignal()?.aborted) return;
-  const researched = await research(message.trim(), {
-    entityName: templeName.trim().slice(0, 200),
-    placeId: identity.placeId,
-    location: { address, lat, lng },
-    category: "official",
-    claimType: /timing|hour|fee|ticket|opening|closing|darshan/i.test(message) ? "operational" : "historical",
-    requiredFreshness: /timing|hour|fee|ticket|opening|closing|darshan/i.test(message) ? "current" : "historical",
-  }).catch(() => null);
-
+  const researched = await research(message.trim(), policyFor(identity,message,language)).catch(() => null);
   if (requestSignal()?.aborted) return;
-  if (researched?.answer && researched.status !== "unavailable") {
-    const reply = sanitizeGuideReply(researched.answer.replace(/\[SOURCE [^\]]+\]/g, ""));
-    if (reply) return send({
-      reply, research: { status: researched.status, sources: researched.sources, missing: researched.missing },
-    });
-  }
-
-  const wikiData = await getTempleWikiData(templeName, { address, lat, lng }).catch((err) => {
-    console.error("[CHAT] Wikipedia fetch error (non-fatal):", err.message);
-    return null;
-  });
-
-  let sections     = null;
-  let relevantKeys = [];
-
-  if (wikiData?.extract) {
-    console.log(`[CHAT] Extracting sections from article (${wikiData.extract.length} chars)`);
-    sections = extractSections(wikiData.extract);
-
-    const availableKeys = Object.entries(sections)
-      .filter(([k, v]) => v && typeof v === "string" && v.trim().length > 20 && k !== "raw" && k !== "other")
-      .map(([k]) => k);
-    console.log(`[CHAT] Available sections: [${availableKeys.join(", ")}]`);
-
-    relevantKeys = getSectionForQuestion(sections, message);
-    console.log(`[CHAT] Question routed to sections: [${relevantKeys.join(", ")}]`);
-  } else {
-    return send({
-      reply: `I could identify ${templeName} from the selected place, but could not verify temple-specific information for this question. Please check the temple or an official local source for current details.`,
-      research: { status: "unavailable", sources: researched?.sources || [], missing: ["Verified temple-specific answer"] },
-    });
-  }
-
-  const prompt = buildTemplePrompt({
-    templeName, address, wikiData, sections, relevantKeys, openNow, rating: null, enriched: null, message,
-  });
-
-  if (requestSignal()?.aborted) return;
-  let reply;
-  try {
-    reply = await askGroq(prompt, { chatReply: true, language });
-  } catch (err) {
-    if (requestSignal()?.aborted) return;
-    if (output.started) return output.error(503, "The answer was interrupted. Please try again.");
-    try {
-      reply = sanitizeGuideReply(await askGemini(prompt, { signal: requestSignal() }));
-    } catch {
-      return output.error(503, "The temple guide is temporarily unavailable. Please try again.");
-    }
-  }
-  if (!reply) return output.error(503, "Could not verify an answer. Please try again.");
-  return send({ reply, research: { status: "partial",
-    sources: wikiData?.url ? [{ sourceId: wikiData.url, title: wikiData.title || templeName, url: wikiData.url }] : [],
-    missing: ["Answer statements have not been independently cross-checked against a second source"] } });
+  const { reply, research: evidence } = present(researched, language);
+  return send({ reply, research: evidence });
 };
 
 module.exports = {

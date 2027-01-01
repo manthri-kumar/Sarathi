@@ -19,6 +19,8 @@ async function pricingForTrip(trip, search = searchTravelPrices) {
   const { option, klass, trainNumber } = transportPreferences(trip);
   return search({
     origin: source, destination, startDate, endDate, travellers, transport, budget, hotelType,
+    ...(trip.rooms && { rooms:trip.rooms }),
+    ...(trip.selectedPlaces?.length && {placeIds:trip.selectedPlaces.map(p=>p.placeId).filter(Boolean)}),
     roundTrip: roundTrip !== false,
     transportClass: transport === "train" ? CLASS_CODES[klass] : option,
     ...(transport === "train" && trainNumber && { trainNumber }),

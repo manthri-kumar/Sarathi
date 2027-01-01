@@ -235,6 +235,18 @@ function prepareTurn(s, original) {
     else if (/luxury|लग्जरी|లగ్జరీ/iu.test(text)) patch.hotelType = "luxury";
   }
   const prefs = preferences(text);
+  if (newTrip || /(?:interested in|like to see|prefer|interests?|fans? of|रुचि|पसंद|ఆసక్తి|ఇష్టం)/iu.test(text)) {
+    const interests = Object.entries({temple:/temples?|मंदिर|ఆలయ/iu, heritage:/heritage|history|इतिहास|చరిత్ర/iu,
+      nature:/nature|forests?|प्रकृति|ప్రకృతి/iu, beach:/beaches|beach|समुद्र|బీచ్/iu, food:/food|cuisine|खाना|ఆహారం/iu,
+      adventure:/adventure|trekking|रोमांच|సాహస/iu}).filter(([,test])=>test.test(text)).map(([key])=>key);
+    if (interests.length) { prefs.interests=interests; patch.interest=interests[0]; }
+  }
+  const rooms = input.match(/\b(\d{1,2})\s+rooms?\b/iu);
+  if (rooms) {
+    if (+rooms[1]<1 || +rooms[1]>(patch.travellers || current.travellers || 50))
+      return answer(say("Check the room and traveller counts.", "कमरों और यात्रियों की संख्या जाँचें।", "గదులు, ప్రయాణికుల సంఖ్య తనిఖీ చేయండి."));
+    patch.rooms=+rooms[1];
+  }
   if (Object.keys(prefs).length) patch.preferences = { ...(newTrip ? {} : current.preferences), ...prefs };
   if (dates.length && (newTrip || /date|start|depart|change|move|तारीख|शुरू|తేదీ|మొదలు/i.test(input))) {
     patch.startDate = dates[0];
@@ -255,6 +267,7 @@ function prepareTurn(s, original) {
     tripType: /temple|मंदिर|ఆలయ/iu.test(text) ? "temple" : /family|परिवार|కుటుంబ/iu.test(text) ? "family" : "general",
     ...patch,
   } : { ...current, ...patch };
+  if (trip.rooms > trip.travellers || trip.days === 1 || trip.hotelType === "none") delete trip.rooms;
   if (patch.startDate || (patch.days && trip.startDate)) {
     const valid = tripDates(trip.startDate, trip.days || 1);
     if (!valid) return answer(say("Choose a valid future date in YYYY-MM-DD format.", "सही आगामी तारीख YYYY-MM-DD में दें।", "రాబోయే సరైన తేదీని YYYY-MM-DD రూపంలో ఇవ్వండి."));

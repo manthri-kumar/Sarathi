@@ -18,6 +18,8 @@ const SOURCE_CATEGORIES = new Set([
 
 const CLAIM_TYPES = new Set([
   "historical",
+  "tradition",
+  "disputed",
   "operational",
   "estimate",
   "route",
@@ -36,7 +38,10 @@ const canonicalizeUrl = (value) => {
   if (typeof value !== "string" || !value.trim()) return null;
   try {
     const url = new URL(value.trim());
-    if (url.protocol !== "https:") return null;
+    if (url.protocol !== "https:" || url.username || url.password || url.port ||
+        !url.hostname.includes(".") || /^\d[\d.]+$/.test(url.hostname) ||
+        /\.(?:localhost|local|internal)$/.test(url.hostname) ||
+        [...url.searchParams.keys()].some(key => /^(?:token|key|api_key|access_token|signature)$/i.test(key))) return null;
     url.hash = "";
     return url.toString();
   } catch {
@@ -47,26 +52,33 @@ const canonicalizeUrl = (value) => {
 const sourceIdFor = (url, title = "") =>
   crypto.createHash("sha256").update(`${url}\n${title}`).digest("hex").slice(0, 24);
 
+const timestamp = value => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 const normalizeSource = (input = {}) => {
+  if (!input || typeof input !== "object") return null;
   const url = canonicalizeUrl(input.url);
   if (!url) return null;
 
   const title = asTrimmedString(input.title, MAX_TITLE_LENGTH) || url;
   const category = SOURCE_CATEGORIES.has(input.category) ? input.category : "other";
   const freshness = FRESHNESS_VALUES.has(input.freshness) ? input.freshness : "unknown";
-  const retrievedAt = input.retrievedAt && !Number.isNaN(Date.parse(input.retrievedAt))
-    ? new Date(input.retrievedAt).toISOString()
-    : new Date().toISOString();
+  const retrievedAt = timestamp(input.retrievedAt);
+  const excerpt = asTrimmedString(input.excerpt, MAX_EXCERPT_LENGTH);
 
   return {
-    sourceId: asTrimmedString(input.sourceId, 80) || sourceIdFor(url, title),
+    sourceId: typeof input.sourceId === "string" && /^[\w:-]{1,80}$/.test(input.sourceId) ? input.sourceId : sourceIdFor(url, title),
     title,
     url,
     publisher: asTrimmedString(input.publisher, 200) || new URL(url).hostname,
     domain: new URL(url).hostname,
     category,
     retrievedAt,
-    excerpt: asTrimmedString(input.excerpt, MAX_EXCERPT_LENGTH),
+    excerpt,
+    modifiedAt: timestamp(input.modifiedAt),
+    documentVersion: asTrimmedString(input.documentVersion, 100) || sourceIdFor(url, excerpt),
+    reviewStatus: ["supported", "supplementary", "conflicting"].includes(input.reviewStatus) ? input.reviewStatus : "unreviewed",
+    placeId: asTrimmedString(input.placeId, 200) || null,
+    coordinates: Number.isFinite(input.coordinates?.lat) && Number.isFinite(input.coordinates?.lng)
+      ? { lat: input.coordinates.lat, lng: input.coordinates.lng } : null,
     claims: Array.isArray(input.claims) ? input.claims.slice(0, 50).map((claim) => asTrimmedString(claim, 500)).filter(Boolean) : [],
     credibilityScore: Number.isFinite(Number(input.credibilityScore))
       ? Math.max(0, Math.min(1, Number(input.credibilityScore)))
@@ -76,6 +88,7 @@ const normalizeSource = (input = {}) => {
 };
 
 const normalizeClaim = (input = {}, sourceIds = new Set()) => {
+  if (!input || typeof input !== "object") return null;
   const text = asTrimmedString(input.text, 1_000);
   if (!text) return null;
   const claimType = CLAIM_TYPES.has(input.claimType) ? input.claimType : "general";
@@ -86,6 +99,7 @@ const normalizeClaim = (input = {}, sourceIds = new Set()) => {
   return {
     text,
     claimType,
+    topic: asTrimmedString(input.topic, 50) || "general",
     supportingSourceIds,
     confidence: ["high", "medium", "low", "unknown"].includes(input.confidence) ? input.confidence : "unknown",
     uncertainty: asTrimmedString(input.uncertainty, 500) || null,

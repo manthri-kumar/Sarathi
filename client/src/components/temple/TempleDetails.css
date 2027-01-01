@@ -430,3 +430,9 @@
     margin-left:0;
   }
 }
+.tdp-chat-fab { width:auto; height:48px; padding:0 20px; font-size:1rem; font-weight:650; border-radius:24px; color:#052e22; background:#65e5ae; }
+.heritage-panel { line-height:1.65; overflow-wrap:anywhere; }
+.heritage-panel article { border-block-start:1px solid #365248; padding-block:1rem; }
+.heritage-panel :is(button,select,summary) { min-height:44px; background:#142f27; color:#ddf8ea; border:1px solid #476d5e; border-radius:12px; padding:10px 14px; cursor:pointer; }
+.heritage-panel a { color:#86efca; text-underline-offset:4px; }
+.heritage-panel details { margin:12px 0; }

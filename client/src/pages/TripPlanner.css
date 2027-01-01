@@ -252,6 +252,17 @@
   }
 
 }
+.budget-mode {display:flex; gap:8px; flex-wrap:wrap; padding-block-end:1.2rem}
+.budget-mode button, .budget-choice button, .budget-options summary {padding:12px 16px; border-radius:14px; border:1px solid #48645c; color:#e1fbf1; background:#18342c; min-height:44px; cursor:pointer;}
+.budget-mode button[aria-pressed=true], .budget-choice button {background:#65e5ae; color:#06251a; font-weight:650;}
+.budget-options {margin-block:1rem}
+.budget-options label {display:block; margin:12px 0}
+.budget-choice {border-top:1px solid #3a594f; padding-block:1.1rem; overflow-wrap:anywhere;}
+.budget-choice p, .budget-card p {line-height:1.6; margin:.6rem 0}
+.budget-choice button {margin-top:.75rem}
+.trip-form-card .generate-btn + .generate-btn {margin-top:10px}
+.budget-card .summary-costs {display:grid; gap:8px; color:#d9efe6;}
+.budget-card .summary-costs a {color:#8ef0cd;}
 
 @media (max-width: 768px) {
 

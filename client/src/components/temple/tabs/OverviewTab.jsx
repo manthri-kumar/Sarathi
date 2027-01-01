@@ -17,7 +17,7 @@ export default function OverviewTab({ google, enriched, loading }) {
           <h2 className="tdp-section-title">📸 Photo Gallery</h2>
           <div className="tdp-gallery">
             {google.photos.map((url, i) => (
-              <img key={i} src={url} alt={`${google.name} ${i+1}`} className="tdp-gallery-img"
+              <img loading="lazy" key={i} src={url} alt={`${google.name} ${i+1}`} className="tdp-gallery-img"
                 onClick={() => window.open(url, "_blank")} />
             ))}
           </div>
@@ -31,7 +31,7 @@ export default function OverviewTab({ google, enriched, loading }) {
           {google.address && <InfoCard icon="📍" label="Address" value={google.address} />}
           {google.phone && <InfoCard icon="📞" label="Phone" value={<a href={`tel:${google.phone}`}>{google.phone}</a>} />}
           {google.website && <InfoCard icon="🌐" label="Website" value={<a href={google.website} target="_blank" rel="noreferrer">Visit Website</a>} />}
-          {google.rating && <InfoCard icon="⭐" label="Rating" value={`${google.rating} / 5 (${google.totalRatings?.toLocaleString()} reviews)`} />}
+          {google.rating && <InfoCard icon="⭐" label="Rating" value={`${google.rating} / 5 ${google.totalRatings ? "("+google.totalRatings.toLocaleString()+" reviews)" : ""}`} />}
           {loading ? <Skeleton h={60} /> : o?.deity && <InfoCard icon="🙏" label="Presiding Deity" value={o.deity} />}
           {loading ? <Skeleton h={60} /> : o?.dresscode && <InfoCard icon="👗" label="Dress Code" value={o.dresscode} />}
           {loading ? <Skeleton h={60} /> : o?.bestTimeToVisit && <InfoCard icon="🗓️" label="Best Time to Visit" value={o.bestTimeToVisit} />}
@@ -43,7 +43,7 @@ export default function OverviewTab({ google, enriched, loading }) {
       {/* Opening Hours */}
       {google.openingHours?.length > 0 && (
         <section className="tdp-section">
-          <h2 className="tdp-section-title">🕐 Opening Hours</h2>
+          <h2 className="tdp-section-title">🕐 Opening hours from Google Places</h2>
           <div className="tdp-hours">
             {google.openingHours.map((h, i) => (
               <div key={i} className="tdp-hour-row">{h}</div>

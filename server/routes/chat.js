@@ -8,8 +8,9 @@ const { archiveSession, restoreSession } = require("../services/ChatArchiveServi
 const mongoose = require("mongoose");
 const Turns = require("../services/ChatTurns");
 const Language = require("../services/ChatLanguageService");
+const { budgetDiscoveryForChat } = require("../services/budget/BudgetIntelligenceService");
 const chatTransport = require("../services/ChatTransport");
-const { sanitizeGuideReply } = require("../services/ChatReply");
+const { isHeritageQuestion, guideAnswer } = require("../services/research/heritageGuide");
 const { createHash } = require("node:crypto");
 const { chatRequestContext, requestSignal, setChatLanguage } = require("../services/ChatRequestContext");
 const Trip = require("../models/Trip");
@@ -18,7 +19,6 @@ const Ctx         = require("../services/ContextService");
 const TripInput   = require("../services/TripInputService");
 const requireAuth = require("../middleware/authMiddleware");
 const { providerRateLimit } = require("../middleware/providerRateLimit");
-const { research } = require("../services/researchService");
 const { makeSuggestions } = require("../services/ChatSuggestionService");
 
 const historyText = (payload) => {
@@ -107,21 +107,6 @@ const GREETINGS = [
   "Namaste 🙏 What would you like to explore today?",
 ];
 const pickGreeting = () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
-
-const tryResearchAnswer = async (question, topic, city) => {
-  if (!/history|origin|founded|architecture|significance|timings?|hours?|entry fee|ticket|festival|how to reach|transport|opening|closing|darshan/i.test(question)) return null;
-  const current = /timing|hour|fee|ticket|opening|closing|darshan/i.test(question);
-  const result = await research(question, {
-    entityName: C.extractPlaceFromQuery(question) || city || null,
-    location: { city: city || "" },
-    category: topic === "temple" ? "official" : "other",
-    claimType: current ? "operational" : "historical",
-    requiredFreshness: current ? "current" : "historical",
-  });
-  if (!result.answer || result.status === "unavailable") return null;
-  const answer = sanitizeGuideReply(result.answer.replace(/\[SOURCE [^\]]+\]/g, ""));
-  return answer ? { ...result, answer } : null;
-};
 
 const buildRangeLabel = (radiusUsed, expanded) => {
   if (radiusUsed == null) return null;
@@ -435,8 +420,7 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
         const topic = intent.replace("guide_", "");
         const placeCity = C.extractPlaceFromQuery(raw) || s.trip?.destination || s.conversationCity || city || s.activeCity;
 
-        const researched = await tryResearchAnswer(raw, topic, placeCity).catch(() => null);
-        const reply = researched?.answer || await C.askTravelGuide(topic, raw, placeCity, s);
+        const reply = await C.askTravelGuide(topic, raw, placeCity, s);
 
         await Ctx.updateSessionContext(s, raw, reply, {
           intent:       intent,
@@ -446,7 +430,6 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
         if (placeCity && placeCity !== city) s.activeCity = placeCity;
         return {
           reply,
-          ...(researched ? { research: { status: researched.status, sources: researched.sources, missing: researched.missing } } : {}),
         };
       }
 
@@ -550,14 +533,12 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
       if (offTopicIntent.startsWith("guide_")) {
         const topic = offTopicIntent.replace("guide_", "");
         const placeCity = C.extractPlaceFromQuery(raw) || s.trip?.destination || s.conversationCity || city || s.activeCity;
-        const researched = await tryResearchAnswer(raw, topic, placeCity).catch(() => null);
-        const reply = researched?.answer || await C.askTravelGuide(topic, raw, placeCity, s);
+        const reply = await C.askTravelGuide(topic, raw, placeCity, s);
         await Ctx.updateSessionContext(s, raw, reply, {
           intent: offTopicIntent, city: placeCity || null, extractTopic: false,
         });
         return {
           reply: `${reply}${repromptFor(s.step, s.trip)}`,
-          ...(researched ? { research: { status: researched.status, sources: researched.sources, missing: researched.missing } } : {}),
         };
       }
 
@@ -756,12 +737,14 @@ router.post("/", requireAuth, providerRateLimit("chat", 30), chatRequestContext,
     const original = message.trim();
     const turn = Turns.beginTurn(s, req.body, original);
     if (turn.replay) return output.send(turn.replay);
-    const input = Language.prepareTurn(s, original);
+    const input = budgetDiscoveryForChat(s, original) || Language.prepareTurn(s, original);
     setChatLanguage(s.language || "en");
     if (replaceTurnId && /\b(save|store)\b.*\b(trip|itinerary|plan)\b/i.test(input.raw)) {
       return output.error(409, "Send a new message to save a trip. Editing cannot repeat a save.");
     }
-    const payload = input.reply ? { reply: input.reply, localized: true, plannerStep: s.step }
+    const payload = !input.advance && !input.reply && isHeritageQuestion(original,s)
+      ? await guideAnswer(s,original)
+      : input.reply ? { reply: input.reply, localized: true, plannerStep: s.step }
       : input.advance ? await advance(s, input.prefix)
       : await answer(s, input.raw, { userId, lat, lng, city, requestId });
     requestSignal()?.throwIfAborted();
@@ -805,6 +788,9 @@ router.post("/reset", requireAuth, async (req, res) => {
     if (!userId) return res.status(401).json({ error: "Authentication required." });
     const s = await loadSession(userId);
 
+    if (req.body?.revision != null && req.body.revision !== (s.revision || 0)) {
+      return res.status(409).json({ error: "Conversation changed. Refresh and retry." });
+    }
     // Preserve the current thread before beginning a fresh one.
     await archiveSession(s);
 
@@ -823,7 +809,7 @@ router.post("/reset", requireAuth, async (req, res) => {
     await saveSession(s);
     return res.json({ success: true, revision: s.revision });
   } catch (err) {
-    console.error("[chat reset] error:", err.message);
+    console.error("[chat reset]", err.name);
     if (err?.name === "VersionError") return res.status(409).json({ error: "Conversation changed. Refresh and retry." });
     return res.status(500).json({ error: "Couldn't start a new chat. Please try again." });
   }
@@ -831,7 +817,9 @@ router.post("/reset", requireAuth, async (req, res) => {
 
 router.get("/conversations", requireAuth, async (req, res) => {
   try {
-    const conversations = await ChatConversation.find({ userId: req.user.id })
+    const active = await ChatSession.findOne({ userId: req.user.id }).select("archiveId").lean();
+    const conversations = await ChatConversation.find({ userId: req.user.id,
+      ...(active?.archiveId ? { _id: { $ne: active.archiveId } } : {}) })
       .sort({ updatedAt: -1 }).limit(50).select("title updatedAt").lean();
     return res.json({ conversations: conversations.map((item) => ({
       id: String(item._id), title: item.title, updatedAt: item.updatedAt,
@@ -862,6 +850,9 @@ router.patch("/conversations/:id", requireAuth, async (req, res) => {
 
 router.delete("/conversations/:id", requireAuth, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation." });
+  if (await ChatSession.exists({ userId: req.user.id, archiveId: req.params.id })) {
+    return res.status(409).json({ error: "Start a new chat before deleting the active conversation." });
+  }
   const deleted = await ChatConversation.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
   if (!deleted) return res.status(404).json({ error: "Conversation not found." });
   return res.json({ deleted: true });
@@ -873,6 +864,9 @@ router.post("/conversations/:id/resume", requireAuth, async (req, res) => {
     const conversation = await ChatConversation.findOne({ _id: req.params.id, userId: req.user.id }).lean();
     if (!conversation) return res.status(404).json({ error: "Conversation not found." });
     const session = await loadSession(req.user.id);
+    if (req.body?.revision != null && req.body.revision !== (session.revision || 0)) {
+      return res.status(409).json({ error: "Conversation changed. Refresh and retry." });
+    }
     if (String(session.archiveId) !== req.params.id) {
       await archiveSession(session);
       restoreSession(session, conversation.snapshot);
@@ -881,7 +875,8 @@ router.post("/conversations/:id/resume", requireAuth, async (req, res) => {
     }
     await saveSession(session);
     return res.json({ history: Turns.publicHistory(Turns.entries(session)), revision: session.revision, step: session.step, title: conversation.title });
-  } catch {
+  } catch (error) {
+    if (error.name === "VersionError") return res.status(409).json({ error: "Conversation changed. Refresh and retry." });
     return res.status(500).json({ error: "Could not resume conversation." });
   }
 });

@@ -3,7 +3,8 @@ const { selectPlaces } = require("../services/discoveryClassification");
 const { scheduleTrip } = require("../services/itinerary/ScheduleService");
 const { photoProxyUrl } = require("../services/placePhotoService");
 const { getRoute } = require("../services/TransportService");
-const { searchTravelPrices, summarizePricing } = require("../services/pricing/TravelPricingService");
+const { pricingRequest } = require("../services/pricing/PricingRequest");
+const { pricingForPlan } = require("../services/budget/BudgetIntelligenceService");
 
 exports.generateTrip = async (req, res) => {
   try {
@@ -19,6 +20,10 @@ exports.generateTrip = async (req, res) => {
       endDate,
     } = req.body;
 
+    const request = pricingRequest(req.body, { draft: true });
+    if (!request || request.budget == null) {
+      return res.status(400).json({ success: false, message: "Check dates, room occupancy, traveller count, cities and budget." });
+    }
     if (typeof destination !== "string" || destination.trim().length < 2 || destination.length > 120) {
       return res.status(400).json({ success: false, message: "A valid destination is required" });
     }
@@ -40,26 +45,24 @@ exports.generateTrip = async (req, res) => {
         return res.status(400).json({ success: false, message: "Dates must match the selected number of days" });
       }
     }
-    if (!["bus", "train", "car", "bike", "flight"].includes(transport) || !["budget", "standard", "luxury"].includes(hotelType)) {
+    if (!["bus", "train", "car", "bike", "flight"].includes(transport) || !["budget", "standard", "luxury", "none"].includes(hotelType)) {
       return res.status(400).json({ success: false, message: "Choose a supported transport and hotel type" });
     }
-    if (!process.env.GOOGLE_API_KEY) return res.status(503).json({ success: false, message: "Places provider is unavailable" });
 
     /* ================= PLACES ================= */
 
-    const placesRes = await axios.get(
+    const placesRes = process.env.GOOGLE_API_KEY ? await axios.get(
       "https://maps.googleapis.com/maps/api/place/textsearch/json",
       {
         params: { query: `Top tourist attractions in ${destination.trim()}`, key: process.env.GOOGLE_API_KEY },
         timeout: 10000
       }
-    );
+    ).catch(() => null) : null;
 
-    if (!["OK", "ZERO_RESULTS"].includes(placesRes.data.status)) {
-      return res.status(502).json({ success: false, message: "Places provider is temporarily unavailable" });
-    }
-
-    const places = selectPlaces(placesRes.data.results, "", null, Math.min(12, totalDays * 3))
+    const placesAvailable = ["OK", "ZERO_RESULTS"].includes(placesRes?.data?.status);
+    const results = placesAvailable && Array.isArray(placesRes.data.results) ? placesRes.data.results : [];
+    const matches = request.placeIds?.length ? results.filter(place => request.placeIds.includes(place.place_id)) : results;
+    const places = selectPlaces(matches, request.interest || "", null, Math.min(12, totalDays * 3))
       .map(({ place }) => place).filter((place) => place.geometry?.location)
       .map((p) => ({
         name: p.name,
@@ -76,7 +79,7 @@ exports.generateTrip = async (req, res) => {
         openingPeriods: p.opening_hours?.periods || null
       }));
 
-    const route = origin?.trim() ? await getRoute(origin.trim(), destination.trim()) : null;
+    const route = origin?.trim() && ["car", "bike"].includes(transport) ? await getRoute(origin.trim(), destination.trim()) : null;
 
     /* ================= ITINERARY ================= */
 
@@ -85,20 +88,20 @@ exports.generateTrip = async (req, res) => {
       startDate, endDate, travellers: totalTravellers, transportMode: ["car", "bike"].includes(transport) ? transport : "car", budget: totalBudget,
       outboundMinutes: travelMinutes, returnMinutes: req.body.roundTrip !== false ? travelMinutes : 0 }) : null;
 
-    const pricing = origin?.trim() && startDate && endDate
-      ? await searchTravelPrices({ origin: origin.trim(), destination: destination.trim(), startDate, endDate,
-        travellers: totalTravellers, transport, budget: totalBudget, hotelType, roundTrip: req.body.roundTrip !== false })
-      : summarizePricing({ budget: totalBudget });
+    const pricing = await pricingForPlan({ ...request, placeIds: request.placeIds || places.map(place => place.placeId) });
 
     res.json({
       success: true,
       pricing,
+      warning: !placesAvailable ? "Attraction search is unavailable. You can still review prices and your own expenses."
+        : !places.length ? "No matching attractions were verified. Try another location or interest."
+        : !route ? "Intercity travel times are unavailable and excluded from this local visit schedule." : null,
 
       budget: {
         total: totalBudget,
         route: route ? { distanceKm: route.km, duration: route.durationText, estimated: Boolean(route.estimated) } : null,
         used: pricing.completeTotal,
-        remaining: pricing.completeTotal == null ? null : totalBudget - pricing.completeTotal,
+        remaining: pricing.completeTotal == null ? null : pricing.remainingAfterQuoted,
         status: pricing.budgetStatus,
         currency: "INR",
         priceType: pricing.completeTotal == null ? "unavailable" : "provider_quotes",
@@ -112,7 +115,7 @@ exports.generateTrip = async (req, res) => {
     });
 
   } catch (err) {
-    console.log(err);
+    console.error("[trip-planner] failed", err.name);
 
     res.status(500).json({
       success: false,

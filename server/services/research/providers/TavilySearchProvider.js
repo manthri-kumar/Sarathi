@@ -11,7 +11,7 @@ class TavilySearchProvider {
     this.name = "tavily";
   }
 
-  async search(query, { maxResults = 5, searchDepth = "basic", topic = "general" } = {}) {
+  async search(query, { maxResults = 5, searchDepth = "basic", topic = "general", signal } = {}) {
     if (!this.apiKey) throw new ProviderError("PROVIDER_NOT_CONFIGURED", "Web research provider is not configured.");
     if (typeof query !== "string" || query.trim().length < 2) throw new ProviderError("INVALID_QUERY", "Research query is invalid.");
 
@@ -24,7 +24,7 @@ class TavilySearchProvider {
         topic: topic === "news" ? "news" : "general",
         include_answer: false,
         include_raw_content: false,
-      }, { timeout: this.timeoutMs, maxContentLength: 1_000_000 });
+      }, { timeout: this.timeoutMs, maxContentLength: 1_000_000, signal, maxRedirects: 0 });
 
       return (Array.isArray(response.data?.results) ? response.data.results : []).map((item) => ({
         title: typeof item.title === "string" ? item.title : "",
