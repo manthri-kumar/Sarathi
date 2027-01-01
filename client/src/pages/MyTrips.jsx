@@ -5,7 +5,12 @@ import Sidebar from "../components/Sidebar/Sidebar";
 import "../pages/mytrips.css";
 import { API_URL } from "../config";
 
+import PrivateJourney, { TravelPassport } from "../components/PrivateJourney";
+const enabled = process.env.REACT_APP_PRIVATE_JOURNEYS === "true";
+
 const MyTrips = () => {
+  const [journal,setJournal] = useState(null);
+  const [version,setVersion] = useState(0);
   const [trips, setTrips] = useState([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editingTrip, setEditingTrip] = useState(null);
@@ -82,6 +87,7 @@ const MyTrips = () => {
 
   /* DELETE */
   const handleDelete = async (id) => {
+    if (!window.confirm("Delete this trip and any private journal? This cannot be undone.")) return;
     try {
       await axios.delete(
         `${API_URL}/api/trips/${id}`,
@@ -92,9 +98,10 @@ const MyTrips = () => {
         }
       );
 
+      setVersion(v=>v+1);
       fetchTrips();
     } catch (error) {
-
+      setSaveMessage("Could not delete the trip. Retry.");
     }
   };
 
@@ -136,21 +143,17 @@ const MyTrips = () => {
       setEditingTrip(null);
       fetchTrips();
     } catch (error) {
-
+      setSaveMessage("Could not update the trip. Check the details and retry.");
     }
   };
 
   /* STATUS */
   const getStatus = (trip) => {
-    if (!trip.date) return "Upcoming";
-
-    const tripDate = new Date(
-      `${trip.date} ${trip.time || "00:00"}`
-    );
-
-    return tripDate > new Date()
-      ? "Upcoming"
-      : "Completed";
+    const start = trip.startDate || trip.date;
+    if (!start) return "Undated";
+    const now = new Date();
+    const today = new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    return start > today ? "Upcoming" : (trip.endDate || start) < today ? "Past dates" : "Scheduled";
   };
 
   return (
@@ -181,6 +184,7 @@ const MyTrips = () => {
               Manage and revisit your saved journeys
             </p>
           </div>
+          {enabled && token && <TravelPassport token={token} version={version}/>}
           {saveMessage && <p className="inline-notice" role="status">{saveMessage}</p>}
 
           {loading ? (
@@ -208,7 +212,7 @@ const MyTrips = () => {
 
               {trips.map((trip) => (
                 <div
-                  key={trip._id}
+                  id={"trip-"+trip._id} key={trip._id}
                   className="trip-card"
                 >
                   {trip.image ? <img src={trip.image} alt={trip.name ? `${trip.name} destination` : "Trip destination"} />
@@ -262,6 +266,12 @@ const MyTrips = () => {
                       </>
                     )}
 
+                    {enabled && <>
+                      <button className="trip-details-toggle" aria-expanded={journal===trip._id} onClick={()=>setJournal(journal===trip._id ? null : trip._id)}>
+                        {journal===trip._id ? "Close journey" : "Journey mode"}
+                      </button>
+                      {journal===trip._id && <PrivateJourney trip={trip} token={token} refresh={()=>setVersion(v=>v+1)}/>}
+                    </>}
                     <div className="trip-actions">
                       {trip.places?.length>0 && <a className="edit-btn" href={"/itinerary?trip="+encodeURIComponent(trip._id)}>Edit itinerary</a>}
 

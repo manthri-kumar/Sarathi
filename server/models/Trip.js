@@ -20,6 +20,7 @@ const tripSchema = new mongoose.Schema(
   date: String,
   time: String,
   budget: String,
+  journey: { type: mongoose.Schema.Types.Mixed, select: false },
   note: String
 },
 { timestamps: true }

@@ -352,3 +352,13 @@
     padding: 20px;
   }
 }
+.private-journey { display:grid; gap:12px; border:1px solid #385446; border-radius:16px; min-width:0; margin:16px 0; padding:14px; background:#121d19; color:#e3f3ec; overflow-wrap:anywhere; }
+.private-journey legend,.private-journey summary { font-weight:600; color:#93efbc; }
+.private-journey summary { cursor:pointer; padding:8px; }
+.private-journey nav { display:flex; flex-wrap:wrap; gap:12px; }
+.private-journey a { display:inline-flex; align-items:center; min-height:44px; color:#94efc3; }
+.private-journey label { display:block; min-height:44px; }
+.private-journey input[type=checkbox] { width:20px; height:20px; accent-color:#56d897; margin-right:8px; }
+.private-journey button,.private-journey input:not([type=checkbox]),.private-journey textarea { box-sizing:border-box; width:100%; min-height:44px; padding:10px; border:1px solid #4b7563; background:#10211b; color:inherit; font:inherit; border-radius:10px; margin-top:4px; }
+.private-journey button { background:#214337; cursor:pointer; }
+.private-journey button:hover { background:#285842; }

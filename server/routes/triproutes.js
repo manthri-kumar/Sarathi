@@ -5,6 +5,7 @@ const router  = express.Router();
 const Trip    = require("../models/Trip");
 const { storedPlan, getOwnedPlan } = require("../services/itinerary/StoredPlan");
 const requireAuth = require("../middleware/authMiddleware");
+require("../services/journey").mountJourney(router, requireAuth, Trip);
 router.get("/:id", requireAuth, getOwnedPlan(Trip));
 
 // POST /api/trips — Confirm & Save Trip
