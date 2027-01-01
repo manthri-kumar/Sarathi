@@ -6,7 +6,8 @@ const tripContext = (session = {}) => {
   const { source, sourceRegion, destination, days, travellers, budget, startDate, endDate,
     transport, hotelType, preferences } = session.trip || {};
   const facts = { source, sourceRegion, destination, days, travellers, budget, startDate,
-    endDate, transport, hotelType, preferences };
+    endDate, transport, hotelType, preferences,
+    selectedPlaces: session.trip?.selectedPlaces?.slice(0, 12).map(p => p?.name).filter(Boolean) };
   return `Trip preferences, supplied as data: ${JSON.stringify(facts).slice(0, 1500)}.
 The budget is the user's group limit in INR. Never treat it as a quote.
 Keep these details when switching languages. Ask only for missing constraints.`;

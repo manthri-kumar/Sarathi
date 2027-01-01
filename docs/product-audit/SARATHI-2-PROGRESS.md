@@ -1,0 +1,38 @@
+# Sarathi 2.0 implementation progress
+
+Updated 2026-12-28. Local work only until release gates pass.
+
+## Checkpoints
+
+- `a736519` pricing baseline and `01abd8e` chatbot implementation are local commits ahead of `origin/main` (`cf94a1e` at last fetch).
+- Previous verified baseline was 128 backend and 38 frontend tests. Re-run at the next milestone because other feature branches have changed files since.
+- Temporary browser test harness is `server/scripts/browserQA.js`. It uses a temporary loopback MongoDB and local Chrome. Its completed fixture run confirmed disposable registration, login, response cancellation propagating to a provider fixture, no partial history save, retry, copy, Hindi/Telugu context retention, editing, regeneration, feedback, archive ownership, trip save/edit/delete, profile update, password recovery, and 96 layout checks across eight widths. No browser page errors or layout overflows were reported. Temple Details attempted an external Google Maps lookup without a local key and showed its fallback. See `browser/before/results.json` and screenshots. These are local fixture and browser results, not live provider results.
+- The harness creates screenshots and machine-readable results under `docs/product-audit/browser/before`. These are local evidence until reviewed. It uses a fixture provider for normal runs. Live provider runs require `--live` and only read the local Groq key, never the production database.
+
+## Next actions
+
+1. Review the captured screenshots and verify remaining browser flows, including Google Sign-In with an authorized disposable identity.
+2. Finish independent research verification, budget discovery, itinerary constraints, and discovery changes already in the working tree. Run focused tests for each.
+3. Build the 200-case evaluation with clearly labeled synthetic and provider evidence. Check product claims and security.
+4. Run full backend/frontend/build gates, review intended diff and secrets. Push only if release gates pass.
+
+## Release blockers and dependencies
+
+- No authorized live train, bus, flight, or hotel quote partner is configured. Trip budget completeness cannot be claimed.
+- Google Sign-In requires an externally authorized identity to verify end to end. Local browser QA currently tests password signup, login, recovery, and ownership.
+- Do not stage unrelated tracked `server/node_modules` changes, untracked personal files, or `.env`.
+
+## Latest verification
+
+- Backend full suite passed 133 tests. Frontend full suite passed 38 tests. The production build compiled successfully with a 161.62 kB gzipped main JavaScript bundle and 35.27 kB CSS bundle. This build used a same-origin API override solely for isolated browser QA.
+- Live Groq through the isolated browser returned persisted English, Hindi and Telugu packing answers. The Telugu answer included a waterproof jacket, backpack protection, and quick-drying clothing. The plain sandbox blocked Groq networking, and the approved network run passed. See `browser/provider/results.json` for response excerpts and elapsed times. Browser response body inspection of the streamed endpoint remains unverified because Chrome DevTools did not retain its body. Separate `checkChatStream.js --live` previously observed three provider deltas with a consistent final answer.
+- The registration harness uses an in-memory OTP mail sink, so it does not verify the production Brevo configuration. It also does not test Google Sign-In with a real identity.
+- Current release decision is **NO-GO**. Full feature accuracy, pricing partner coverage, Google Sign-In, source correctness, security, and production configuration gates remain incomplete. No push or deployment has occurred.
+
+## P0 browser verification
+
+- Chat reset and resume reject stale revisions. The active archive is hidden and protected from deletion. Model context now includes selected attraction names. All 67 focused server tests passed.
+- The existing Chrome harness now observes the actual browser reader. Live synthetic Groq results matched the final answer and stored turn ID for English (3 fragments, 738 ms), Hindi (3, 687 ms) and Telugu (4, 924 ms). This supersedes the earlier missing-body limitation. These timings cover the browser action and session read, not provider-only latency.
+- Repeated fixture run passed all 96 size checks and the stale-switch tests. Browser signup/recovery uses test mail. Real Google OAuth remains pending because GOOGLE_CLIENT_ID and REACT_APP_GOOGLE_CLIENT_ID are missing locally. Next phase covers evidence routing and pricing scopes. See SARATHI-2-TRACKER.md.
+
+- The npm runtime audits found two high severity client findings through Firestore and no server findings. Updated Firestore to 4.21.0. Repeated client audit reports zero. Firestore now declares Node 24.12 or later. Verify the deployment build runtime before release. Local runtime was Node 22.22.2.

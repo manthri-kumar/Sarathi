@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
-    "@fortawesome/fontawesome-free": "^7.2.0",
     "@firebase/app": "0.16.2",
     "@firebase/auth": "1.13.6",
-    "@firebase/firestore": "4.17.2",
+    "@firebase/firestore": "4.21.0",
+    "@fortawesome/fontawesome-free": "^7.2.0",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
