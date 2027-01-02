@@ -6,7 +6,7 @@ The production dashboard showed a retry gate after location detection because `R
 
 Focused recommendation tests, frontend suite (44 tests), backend suite (162 tests), and production build passed. Live Render `/api/places` smoke returned 16 real Hyderabad attractions within 22.3 km; browser production-card verification remains pending until this commit deploys. Public launch remains NO-GO while provider and pricing gates remain unresolved.
 
-Updated 2027-01-02. Changes are local pending commit and deployment verification.
+Deployed 2027-01-02 in commit `0910147`. Vercel deployment `dpl_FCY2i5EDsAU7SLhiEwzkhnKuCKKY` is READY on `sarathi-xi.vercel.app`; the deployed bundle contains the bounded retry and shared in-flight request code. Render `/ready` remains HTTP 200 with the database connected. A real authenticated production-card screenshot is still blocked because the available browser session is personal and the browser automation surface failed to initialize; no personal data was modified.
 
 ## Dashboard and chatbot reliability follow-up
 
