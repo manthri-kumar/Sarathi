@@ -17,6 +17,8 @@ const Profile = () => {
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("profile");
+  const [copied, setCopied] = useState(false);
 
   const [user, setUser] = useState({});
   const [tripCount, setTripCount] = useState(0);
@@ -92,6 +94,24 @@ useEffect(() => {
     window.location.href = "/";
   };
 
+  const homeLocation = localStorage.getItem("sarathi:manualCity") || ui("chooseCity");
+  const copyUserId = async () => {
+    if (!user?._id) return;
+    try {
+      await navigator.clipboard.writeText(user._id);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const returnVisitsEnabled = Boolean(localStorage.getItem("sarathi:countReturn"));
+  const toggleReturnVisits = (enabled) => {
+    if (enabled) localStorage.setItem("sarathi:countReturn", new Date().toISOString().slice(0, 10));
+    else localStorage.removeItem("sarathi:countReturn");
+  };
+
   return (
     <div className="dashboard">
       <Sidebar isOpen={sidebarOpen} />
@@ -115,193 +135,68 @@ useEffect(() => {
           }
         />
 
-        <div className="profile-page">
+        <main className="profile-page">
           {loadError && <p role="alert" className="inline-notice">{loadError}</p>}
           {loading && !user.username ? <ProfileSkeleton /> : <>
-
-          {/* HERO */}
-          <div className="hero-card">
-
-            <div className="hero-left">
-
-              <div className="avatar-ring"><Avatar user={user} size="large" label={ui("profileAvatar")} /></div>
-
-              <div>
-                <h1>
-                  {user.username}
-                </h1>
-
-                <p>
-                  {user.email}
-                </p>
-
-                {user.emailVerified && <span className="badge">✓ {ui("uiVerified")}</span>}
-              </div>
-
-            </div>
-
-            <button
-              className="logout-btn"
-              onClick={
-                handleLogout
-              }
-            >
-              Logout
-            </button>
-
+          <div className="profile-heading">
+            <div className="profile-breadcrumb">{ui("accountSettings")} <span>/</span> {ui("userProfile")}</div>
+            <h1>{ui("accountSettings")}</h1>
+            <nav className="profile-tabs" aria-label="Account settings">
+              <button className={activeTab === "profile" ? "active" : ""} onClick={() => setActiveTab("profile")}>{ui("profile")}</button>
+              <button className={activeTab === "travel" ? "active" : ""} onClick={() => { setActiveTab("travel"); document.getElementById("travel-profile")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{ui("travelPreferences")}</button>
+            </nav>
           </div>
 
-          {/* STATS */}
-          <div className="stats-grid">
+          <div className="profile-top-grid">
+            <section className="profile-overview-card" aria-labelledby="profile-name">
+              <div className="profile-overview-main">
+                <div className="profile-avatar-ring"><Avatar user={user} size="large" label={ui("profileAvatar")} /></div>
+                <div className="profile-overview-copy">
+                  <h2 id="profile-name">{user.username || "User"}</h2>
+                  <p className="profile-display-name">{user.name || user.username || ""}</p>
+                  <p className="profile-email">{user.email}</p>
+                  {user.emailVerified && <span className="profile-badge">✓ {ui("uiVerified")}</span>}
+                  <p className="profile-context">{homeLocation !== ui("chooseCity") ? `${ui("exploringIndia")} | ${homeLocation}` : ui("uiProfileReadOnly")}</p>
+                </div>
+              </div>
+              <div className="profile-overview-actions">
+                <button className="profile-secondary-btn" onClick={() => setEditing(true)}>✎ {ui("editProfile")}</button>
+                <button className="profile-danger-btn" onClick={handleLogout}>⇥ {ui("signOut")}</button>
+              </div>
+            </section>
 
-            <div className="glass-card">
-              <h2>
-                {tripCount}
-              </h2>
-              <p>{ui("ui_total_trips")}</p>
-            </div>
-
-            <div className="glass-card">
-              <h2>
-                {savedCount}
-              </h2>
-              <p>{ui("ui_saved_places")}</p>
-            </div>
-
+            <section className="profile-stats-panel" aria-label="Account activity">
+              <div className="profile-stat-row">
+                <div className="profile-stat-card"><span>{ui("ui_total_trips")}</span><strong>{tripCount}</strong><small>{ui("savedJourneys")}</small><b className="stat-icon">⌖</b></div>
+                <div className="profile-stat-card"><span>{ui("ui_saved_places")}</span><strong>{savedCount}</strong><small>{ui("favouritePlaces")}</small><b className="stat-icon purple">♡</b></div>
+              </div>
+              <div className="profile-stat-card profile-stat-wide"><span>{ui("currentLocation")}</span><strong className="stat-location">{homeLocation}</strong><small>{ui("locationPersonalisation")}</small><b className="stat-icon">⌖</b></div>
+            </section>
           </div>
 
-          {/* DETAILS GRID */}
-          <div className="profile-layout">
+          <div className="profile-lower-grid">
+            <section className="profile-box profile-details-card" aria-labelledby="personal-details-title">
+              <div className="box-head"><h3 id="personal-details-title">{ui("ui_personal_details")}</h3>{!editing ? <button className="profile-outline-btn" onClick={() => setEditing(true)}>✎ Edit Details</button> : <button className="profile-outline-btn save-mini" onClick={saveProfile} disabled={saving}>{saving ? "Saving…" : ui("ui_save")}</button>}</div>
+              {profileError && <p role="alert" className="profile-form-error">{profileError}</p>}
+              {!editing ? <div className="profile-fields">
+                <div className="profile-field"><span>{ui("ui_name")}</span><strong>{user.username || "—"}</strong></div>
+                <div className="profile-field"><span>{ui("ui_email")}</span><strong>{user.email || "—"}</strong><em>Primary</em></div>
+                <div className="profile-field"><span>{ui("userId")}</span><strong className="profile-id">{user._id || "—"}</strong><button onClick={copyUserId} disabled={!user._id}>{copied ? ui("copied") : ui("copy")}</button></div>
+                <div className="profile-field"><span>{ui("homeLocation")}</span><strong>{homeLocation}</strong></div>
+              </div> : <div className="edit-form profile-fields"><label className="profile-field"><span>{ui("ui_name")}</span><input type="text" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label><p className="profile-readonly">Email changes require account verification and are not available here.</p></div>}
+            </section>
 
-            {/* LEFT */}
-            <div className="profile-box">
-
-              <div className="box-head">
-
-                <h3>{ui("ui_personal_details")}</h3>
-
-                {!editing ? (
-                  <button
-                    className="mini-btn"
-                    onClick={() =>
-                      setEditing(
-                        true
-                      )
-                    }
-                  >{ui("ui_edit")}</button>
-                ) : (
-                  <button
-                    className="mini-btn save-mini"
-                    onClick={saveProfile}
-                    disabled={saving}
-                  >
-                    {saving ? "Saving…" : ui("ui_save")}
-                  </button>
-                )}
-
-              </div>
-
-              {!editing ? (
-                <div className="details-list">
-
-                  <div>
-                    <span>{ui("ui_name")}</span>
-                    <strong>
-                      {
-                        user.username
-                      }
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span>{ui("ui_email")}</span>
-                    <strong>
-                      {user.email}
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span>User ID</span>
-                    <strong>
-                      {user._id}
-                    </strong>
-                  </div>
-
-                </div>
-              ) : (
-                <div className="edit-form">
-                  {profileError && <p role="alert">{profileError}</p>}
-
-                  <input
-                    type="text"
-                    value={
-                      form.username
-                    }
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        username:
-                          e.target
-                            .value
-                      })
-                    }
-                  />
-
-                  <p>Email: {user.email}</p>
-                  <p>Email changes require account verification and are not available here.</p>
-
-                </div>
-              )}
-
-            </div>
-
-            {/* RIGHT */}
-            <div className="profile-box">
-
-              <div className="box-head">
-                <h3>{ui("ui_account_activity")}</h3>
-              </div>
-
-              <div className="activity-list">
-
-                <div>
-                  💜 Saved Places
-                  <strong>
-                    {savedCount}
-                  </strong>
-                </div>
-
-                <div>
-                  📍 Total Trips
-                  <strong>
-                    {tripCount}
-                  </strong>
-                </div>
-
-                <label>
-                  <input type="checkbox" defaultChecked={!!localStorage.getItem("sarathi:countReturn")}
-                    onChange={e=>e.target.checked ? localStorage.setItem("sarathi:countReturn",new Date().toISOString().slice(0,10))
-                      : localStorage.removeItem("sarathi:countReturn")}/>
-                  Count return visits from this browser. Only daily totals are kept.
-                </label>
-
-              </div>
-
-            </div>
-
+            <section id="travel-profile" className="profile-box travel-profile-card" aria-labelledby="travel-profile-title">
+              <div className="box-head"><h3 id="travel-profile-title">{ui("travelProfileInterests")}</h3><button className="profile-icon-btn" aria-label={ui("travelPreferences")}>✎</button></div>
+              <div className="profile-subsection"><span>{ui("language")}</span><strong>{ui("currentLanguage")}</strong></div>
+              <div className="profile-subsection"><span>{ui("travelStyle")}</span><strong>{ui("personalisedRecommendations")}</strong></div>
+              <div className="ai-preferences-panel"><h4>✦ {ui("aiPreferences")}</h4><div className="preference-toggle-row"><span>{ui("personalisedRecommendations")}</span><button className="toggle is-on" aria-label={ui("personalisedRecommendations")}><i /></button></div><div className="preference-toggle-row"><span>{ui("countReturnVisits")}<small>{ui("dailyTotalsOnly")}</small></span><button className={`toggle ${returnVisitsEnabled ? "is-on" : ""}`} aria-pressed={returnVisitsEnabled} onClick={() => toggleReturnVisits(!returnVisitsEnabled)} aria-label={ui("countReturnVisits")}><i /></button></div></div>
+            </section>
           </div>
 
-          <section className="profile-box profile-preferences" aria-labelledby="profile-preferences-title">
-            <div className="box-head"><h3 id="profile-preferences-title">{ui("uiTravelProfile")}</h3><span className="profile-readonly">{ui("uiProfileReadOnly")}</span></div>
-            <div className="preference-grid">
-              <div><span>{ui("language")}</span><strong>{ui("currentLanguage")}</strong></div>
-              <div><span>{ui("currentLocation")}</span><strong>{localStorage.getItem("sarathi:manualCity") || ui("chooseCity")}</strong></div>
-              <div><span>{ui("ui_saved_places")}</span><strong>{savedCount}</strong></div>
-            </div>
-          </section>
+          <section className="profile-privacy-card" aria-labelledby="privacy-title"><span className="privacy-label" id="privacy-title">{ui("dataPrivacy")}:</span><span>{ui("accountDataProtected")}</span><button className="privacy-action" onClick={handleLogout}>{ui("signOutDevice")}</button></section>
           </>}
-
-        </div>
+        </main>
       </div>
     </div>
   );
