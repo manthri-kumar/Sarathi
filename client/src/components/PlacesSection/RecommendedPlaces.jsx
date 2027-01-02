@@ -9,6 +9,9 @@ const API_BASE = API_URL;
 
 const CARDS_PER_SLIDE_DESKTOP = 5;
 const CARDS_MOBILE = 4;
+// Keep only request timing, never Google Places result content, across route mounts.
+const recentRequests = new Map();
+const AUTOMATIC_REFRESH_MS = 5 * 60 * 1000;
 
 const parseCoord = (value) => {
   const n = Number(value);
@@ -102,7 +105,7 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
 });
 
 /* ── Main Component ── */
-const RecommendedPlaces = ({ userLocation }) => {
+const RecommendedPlaces = ({ userLocation, city = "" }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -112,6 +115,8 @@ const RecommendedPlaces = ({ userLocation }) => {
   const [coverage,     setCoverage]     = useState(null);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [savedIds,     setSavedIds]     = useState(new Set());
+  const [retryKey,     setRetryKey]     = useState(0);
+  const [fallbackMode, setFallbackMode] = useState(false);
   const trackRef = useRef(null);
 
   const lat = parseCoord(userLocation?.lat);
@@ -119,8 +124,45 @@ const RecommendedPlaces = ({ userLocation }) => {
 
   /* ── Fetch ── */
   useEffect(() => {
-    if (!lat || !lng) return;
+    if (lat == null || lng == null) {
+      if (!city) return;
+      const controller = new AbortController();
+      const query = encodeURIComponent(city);
+      setLoading(true); setError(null); setFallbackMode(true);
+      fetch(`${API_BASE}/api/places?category=places&city=${query}`, {
+        signal: controller.signal,
+        headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+      }).then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const error = new Error(data.error || `HTTP ${response.status}`);
+          error.message = response.status === 401 || response.status === 403 ? "AUTH" : error.message;
+          throw error;
+        }
+        const results = Array.isArray(data.results) ? data.results : [];
+        setPlaces(results.map(place => ({
+          id: place.id || place.placeId,
+          name: place.name,
+          location: place.address || place.vicinity || city,
+          photo: place.image || null,
+          rating: Number.isFinite(place.rating) ? place.rating : null,
+          reviews: Number.isFinite(place.reviewCount) ? place.reviewCount : null,
+          lat: place.lat, lng: place.lng, distance: place.distanceKm,
+        })));
+        setCoverage(data.partial ? { failedQueries: 1 } : null);
+      }).catch(error => {
+        if (error.name !== "AbortError") setError(error.message === "AUTH" ? "recommendationAuthError" : "recommendationLoadError");
+      }).finally(() => setLoading(false));
+      return () => controller.abort();
+    }
+    setFallbackMode(false);
     const controller = new AbortController();
+    const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+    if (!retryKey && Date.now() - (recentRequests.get(key) || 0) < AUTOMATIC_REFRESH_MS) {
+      setError("nearbyRetryLater");
+      return () => controller.abort();
+    }
+    recentRequests.set(key, Date.now());
 
     const fetchRecommendations = async () => {
       setLoading(true);
@@ -132,15 +174,21 @@ const RecommendedPlaces = ({ userLocation }) => {
         );
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body.error || `HTTP ${res.status}`);
+          const error = new Error(body.error || `HTTP ${res.status}`);
+          error.code = res.status;
+          throw error;
         }
         const data = await res.json();
         setPlaces(Array.isArray(data.recommendations) ? data.recommendations : []);
         setCoverage(data.coverage || null);
       } catch (err) {
-        if (err.name === "AbortError") return;
+        if (err.name === "AbortError") {
+          recentRequests.delete(key);
+          return;
+        }
         console.error("[REC] Fetch failed:", err.message);
-        setError("recommendationLoadError");
+        setError(err.code === 401 || err.code === 403 ? "recommendationAuthError"
+          : err.code === 429 ? "recommendationRateLimited" : "recommendationLoadError");
       } finally {
         setLoading(false);
       }
@@ -148,7 +196,7 @@ const RecommendedPlaces = ({ userLocation }) => {
 
     fetchRecommendations();
     return () => controller.abort();
-  }, [lat, lng]);
+  }, [lat, lng, city, retryKey]);
 
   /* ── Slide math ── */
   const totalSlides = useMemo(
@@ -213,7 +261,7 @@ const RecommendedPlaces = ({ userLocation }) => {
     );
   }, []);
 
-  if (lat == null || lng == null) return null;
+  if ((lat == null || lng == null) && !city) return null;
 
   return (
     <section className="rp-section">
@@ -226,7 +274,7 @@ const RecommendedPlaces = ({ userLocation }) => {
             <span className="rp-title-accent" />
             <div className="rp-title-group">
               <h2 className="rp-title">Recommended For You</h2>
-              <p className="rp-subtitle">{t("nearby150")}</p>
+              <p className="rp-subtitle">{fallbackMode ? t("nearbyCityFallback", { city }) : t("nearby150")}</p>
             </div>
           </div>
         </div>
@@ -260,9 +308,12 @@ const RecommendedPlaces = ({ userLocation }) => {
       </div>
 
       {/* ── Error ── */}
-      {error && <div className="rp-error" role="alert">⚠️ {t(error,{defaultValue:"Nearby places are unavailable. Try a city search."})}</div>}
-      {!error && coverage?.failedQueries > 0 && <p className="rp-error" role="status">{t("nearbyPartial")}</p>}
-      {!error && coverage?.moreProviderResults && <p className="rp-subtitle" role="status">{t("nearbyLimited")}</p>}
+      {error && <div className="rp-retry-state" role="status">
+        <span>{t(error)}</span>
+        <button type="button" onClick={() => setRetryKey(value => value + 1)}>{t("ui_retry")}</button>
+      </div>}
+      {!error && coverage?.failedQueries > 0 && <p className="rp-coverage-note" role="status">{t("nearbyPartial")}</p>}
+      {!error && coverage?.moreProviderResults && <span className="rp-coverage-note" title={t("nearbyLimited")} aria-label={t("nearbyLimited")} role="img">ⓘ</span>}
       {!loading && !error && places.length === 0 && <p className="rp-subtitle" role="status">{t("nearbyEmpty")}</p>}
 
       {/* ── Desktop Grid ── */}

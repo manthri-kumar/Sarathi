@@ -3,6 +3,7 @@ import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import { uiMessages } from "./uiMessages";
 import { discoveryMessages } from "./discoveryMessages";
+import { chatActionMessages } from "./components/ChatPanel/chatActionMessages";
 
 i18n.on("languageChanged", (language) => {
   document.documentElement.lang = language;
@@ -18,6 +19,7 @@ i18n
   translation: {
     ...uiMessages("en"),
     ...discoveryMessages("en"),
+    ...chatActionMessages("en"),
     hello: "Hello",
     youAreIn: "You're in",
     detectingLocation: "Detecting your location...",
@@ -126,6 +128,7 @@ loading: "Loading..."
   translation: {
     ...uiMessages("te"),
     ...discoveryMessages("te"),
+    ...chatActionMessages("te"),
     hello: "హలో",
     youAreIn: "మీరు ఉన్న ప్రదేశం",
     detectingLocation: "మీ స్థానం గుర్తిస్తోంది...",
@@ -242,6 +245,7 @@ bestHotels:
   translation: {
     ...uiMessages("hi"),
     ...discoveryMessages("hi"),
+    ...chatActionMessages("hi"),
     hello: "नमस्ते",
     youAreIn: "आप यहाँ हैं",
     detectingLocation: "आपकी लोकेशन पता की जा रही है...",

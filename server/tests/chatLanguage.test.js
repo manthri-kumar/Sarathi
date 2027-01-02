@@ -190,3 +190,23 @@ test("accepting Araku Valley returns four days even during a Places outage", asy
   assert.equal(result.feasibility,"unavailable");
   assert.equal(result.pricing.completeTotal,null);
 });
+
+test("where is Day 1 reuses the accepted four-day itinerary without asking for duration again", async t => {
+  const Session = require("../models/ChatSession");
+  const router = require("../routes/chat");
+  const itinerary = { type: "itinerary", data: [1, 2, 3, 4].map(day => ({ day, schedule: [] })) };
+  const session = new Session({ userId: "day-one-test", step: "completed",
+    trip: { source: "Visakhapatnam", destination: "Araku Valley", days: 4, travellers: 2, itinerary },
+    transcript: [{ role: "user", content: "Plan a four-day Araku Valley trip" },
+      { role: "assistant", content: "Day 1: Leave Visakhapatnam. And how many days are you planning for?" }] });
+  t.mock.method(Session, "findOne", async () => session);
+  t.mock.method(session, "save", async () => session);
+  const route = router.stack.find(layer => layer.route?.path === "/" && layer.route.methods.post).route.stack.at(-1).handle;
+  const result = await route({ user: { id: "day-one-test" }, body: { message: "where is day1" } }, {
+    json(body) { return body; }, status(code) { assert.fail("Unexpected status " + code); },
+  });
+  assert.equal(result.type, "itinerary");
+  assert.deepEqual(result.data.map(day => day.day), [1, 2, 3, 4]);
+  assert.equal(session.trip.days, 4);
+  assert.doesNotMatch(JSON.stringify(result), /how many days are you planning/i);
+});

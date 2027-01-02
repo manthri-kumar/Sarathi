@@ -60,3 +60,21 @@ test("partial provider failures are disclosed", async () => {
     assert.equal(res.body.coverage.failedQueries, 1);
   } finally { axios.get = original; }
 });
+
+test("transient provider failures retry once and are not reported as empty results", async () => {
+  const original = axios.get;
+  let calls = 0;
+  axios.get = async () => {
+    calls++;
+    if (calls === 1) { const error = new Error("upstream busy"); error.response = { status: 503 }; throw error; }
+    return { data: { status: "ZERO_RESULTS", results: [] } };
+  };
+  try {
+    const res = response();
+    await getRecommendations({ query: { lat: String(origin.lat), lng: String(origin.lng) } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls, 20);
+    assert.equal(res.body.coverage.failedQueries, 0);
+    assert.deepEqual(res.body.recommendations, []);
+  } finally { axios.get = original; }
+});

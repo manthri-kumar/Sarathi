@@ -31,6 +31,13 @@ function PhotoCard({ place, kind, onExplore, saveable }) {
   return <article className="travel-photo-card">
     {place.image && !broken ? <img src={place.image} alt="" loading="lazy" onError={() => setBroken(true)} /> :
       <span className="travel-photo-missing"><ImageOff size={18} aria-hidden="true" />{t("photoUnavailable")}</span>}
+    {place.photoSource && <details className="travel-photo-credits">
+      <summary>{t("discoveryPhotoCredit")}</summary>
+      <div>
+        <a href={place.photoSource} target="_blank" rel="noreferrer">{place.author} · {place.license}</a>
+        {place.licenseUrl && <a href={place.licenseUrl} target="_blank" rel="noreferrer">{t("discoveryPhotoLicense")}</a>}
+      </div>
+    </details>}
     {saveable && <button type="button" className="travel-photo-save" onClick={save}
       aria-label={t(saveStatus === "savedPlace" ? "savedPlace" : "savePlace")} disabled={saveStatus === "savedPlace"}>
       <Bookmark size={18} fill={saveStatus === "savedPlace" ? "currentColor" : "none"} aria-hidden="true" />
@@ -52,12 +59,6 @@ function PhotoCard({ place, kind, onExplore, saveable }) {
         <button type="button" onClick={() => onExplore(place)}>{t("explore")} <span aria-hidden="true">→</span></button>
       </div>
       {saveStatus && <small role="status">{t(saveStatus)}</small>}
-      {place.photoSource && <a className="travel-photo-credit" href={place.photoSource} target="_blank" rel="noreferrer">
-        {place.author} · {place.license}
-      </a>}
-      {place.licenseUrl && <a className="travel-photo-credit" href={place.licenseUrl} target="_blank" rel="noreferrer">
-        {t("discoveryPhotoLicense")}
-      </a>}
       {place.image && !broken && place.photoCredits?.map(credit => <a key={credit.url}
         className="travel-photo-credit" href={credit.url} target="_blank" rel="noreferrer">{credit.name}</a>)}
     </div>

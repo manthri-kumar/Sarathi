@@ -28,11 +28,21 @@ async function searchNearby(origin, key) {
   // Three requests at a time bounds provider load; never request charged extra pages automatically.
   for (let i = 0; i < centers.length; i += 3) {
     const batch = await Promise.all(centers.slice(i, i + 3).map(async center => {
+      const request = () => axios.get("https://maps.googleapis.com/maps/api/place/nearbysearch/json", {
+        params: { location: `${center.lat},${center.lng}`, radius: QUERY_RADIUS_M, type: "tourist_attraction", key },
+        timeout: 8000,
+      });
       try {
-        const { data } = await axios.get("https://maps.googleapis.com/maps/api/place/nearbysearch/json", {
-          params: { location: `${center.lat},${center.lng}`, radius: QUERY_RADIUS_M, type: "tourist_attraction", key },
-          timeout: 8000,
-        });
+        let response;
+        try {
+          response = await request();
+        } catch (error) {
+          const status = error.response?.status;
+          if (status !== 429 && !(status >= 500)) throw error;
+          await new Promise(resolve => setTimeout(resolve, 200));
+          response = await request();
+        }
+        const { data } = response;
         if (!["OK", "ZERO_RESULTS"].includes(data?.status)) return { ok: false, results: [] };
         return { ok: true, results: data.results || [], hasMore: Boolean(data.next_page_token) };
       } catch { return { ok: false, results: [] }; }

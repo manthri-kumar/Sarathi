@@ -32,10 +32,10 @@ a {
 }
 
 .main-content {
-  margin-left: 260px;
-  width: calc(100% - 260px);
+  margin-left: 250px;
+  width: calc(100% - 250px);
   min-height: 100vh;
-  padding: 30px 40px;
+  padding: 20px;
 }
 
 .main-content > * {

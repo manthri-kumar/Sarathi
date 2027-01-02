@@ -5,19 +5,19 @@
     "address": "Agra, Uttar Pradesh",
     "image": "/destinations/taj-mahal.webp",
     "source": "https://agra.nic.in/tourist-place/tajmahal/",
-    "photoSource": "https://commons.wikimedia.org/wiki/File:Taj_Mahal_Of_Agra.jpg",
-    "author": "Rajeev Shah India",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Taj_Mahal_sunrise.jpg",
+    "author": "Gunjan Pandey",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
   {
     "id": "kashmir",
     "name": "Kashmir",
-    "address": "Srinagar, Jammu and Kashmir",
+    "address": "Sonamarg, Jammu and Kashmir",
     "image": "/destinations/kashmir.webp",
-    "source": "https://srinagar.nic.in/tourist-place/dal-lake/",
-    "photoSource": "https://commons.wikimedia.org/wiki/File:Dal_Lake_Srinagar.jpg",
-    "author": "http://Mountaineering.asia",
+    "source": "https://ganderbal.nic.in/tourist-place/sonamarg/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Sonamarg_(Kashmir).jpg",
+    "author": "Gannu03",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
@@ -38,8 +38,8 @@
     "address": "Alappuzha, Kerala",
     "image": "/destinations/kerala.webp",
     "source": "https://www.keralatourism.org/destination/alappuzha-beach/60/",
-    "photoSource": "https://commons.wikimedia.org/wiki/File:House_Boat,_Alappuzha,_Kerala.jpg",
-    "author": "Shameer Thajudeen",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Serene_Kerala.jpg",
+    "author": "Pratikbhope",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
@@ -60,8 +60,8 @@
     "address": "Kerala",
     "image": "/destinations/munnar.webp",
     "source": "https://www.keralatourism.org/destination/munnar/202/",
-    "photoSource": "https://commons.wikimedia.org/wiki/File:Munnar_Tea_slope_2023.jpg",
-    "author": "Aaron Nicholas",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Munnar_-_Lockhart_tea_plantation.jpg",
+    "author": "Ingo Mehling",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
@@ -123,13 +123,13 @@
   {
     "id": "darjeeling",
     "name": "Darjeeling",
-    "address": "West Bengal",
+    "address": "Darjeeling, West Bengal",
     "image": "/destinations/darjeeling.webp",
     "source": "https://darjeeling.gov.in/",
-    "photoSource": "https://commons.wikimedia.org/wiki/File:Darjeeling_Town.jpg",
-    "author": "PP Yoonus",
-    "license": "CC BY-SA 3.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Darjeeling_tea_garden_valley.jpg",
+    "author": "Nasrin Mondal",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
   {
     "id": "kaziranga",
@@ -181,8 +181,8 @@
     "address": "Radhanagar Beach, Swaraj Dweep",
     "image": "/destinations/andaman.webp",
     "source": "https://www.andamantourism.gov.in/",
-    "photoSource": "https://commons.wikimedia.org/wiki/File:Radhanagar_Beach,_Andaman_1.jpg",
-    "author": "Sthakur88",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Radhanagar_Beach.jpg",
+    "author": "Pinaki HK Ghosh",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },

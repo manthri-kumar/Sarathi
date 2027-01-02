@@ -20,16 +20,19 @@
 
 #root .dashboard .main-content {
   min-width: 0;
-  padding-inline: var(--ui-pad);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-inline: 20px;
   background: transparent;
 }
+#root .dashboard .main-content > * { margin: 0; }
 
 #root .sidebar { background: linear-gradient(155deg, #10271e, #0b131d 62%); border-color: var(--ui-line); }
 #root .sidebar .menu li { border-radius: 10px; }
 #root .sidebar .menu li.active { color: var(--ui-ink); background: var(--ui-accent); box-shadow: none; }
 #root .sidebar .menu li:not(.active) { color: var(--ui-muted); }
 #root .sidebar .menu li:hover:not(.active) { background: var(--ui-raised); color: var(--ui-text); }
-#root .dashboard .main-content > :is(.greeting, .qa-grid, .hero, .rp-section) { margin-block: 0 var(--ui-gap); }
 #root .dashboard .greeting h2 { font-size: clamp(1.5rem, 2.3vw, 2.1rem); letter-spacing: -.035em; }
 #root .dashboard .greeting p { margin-top: .25rem; color: var(--ui-muted); }
 #root .dashboard .qa-grid { gap: clamp(8px, 1.4vw, 18px); }

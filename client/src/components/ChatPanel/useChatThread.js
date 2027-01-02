@@ -127,6 +127,8 @@ export function useChatThread(temple, location) {
   });
 
   const feedback = (turnId, value) => run(async signal => {
+    if (temple) return () => setMessages(items => items.map(item =>
+      item.turnId === turnId && item.sender === "bot" ? { ...item, feedback: value } : item));
     await chatApi("/feedback", { method: "POST", payload: { turnId, feedback: value }, signal });
     return () => setMessages(items => items.map(item =>
       item.turnId === turnId && item.sender === "bot" ? { ...item, feedback: value } : item));
@@ -153,6 +155,7 @@ export function useChatThread(temple, location) {
       });
       if (controller.signal.aborted) return;
       const answer = assistantMessage(data);
+      if (temple) answer.turnId = question.id;
       if (!temple) revision.current = data.revision;
       if (["hi", "te", "en"].includes(data.language)) language.current = data.language;
       setMessages([...messages.slice(0, index), { ...question, turnId: answer.turnId }, answer]);

@@ -7,9 +7,12 @@
 /* ── Section ── */
 .rp-section {
   width: 100%;
-  padding: 0 0 16px 0;
-  margin-top: 2rem;
+  padding: 0;
+  margin: 0;
 }
+.rp-retry-state { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-height: 42px; color: #b4cbd1; font-size: .86rem; }
+.rp-retry-state button { padding: 7px 12px; border: 1px solid #529671; border-radius: 9px; background: #153728; color: #d8ffe8; cursor: pointer; }
+.rp-coverage-note { display: inline-block; margin: 0 0 8px; color: #a9c5bc; font-size: .72rem; }
 
 /* ═══════════════════════════
    HEADER
@@ -18,7 +21,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 14px;
   width: 100%;
 }
 

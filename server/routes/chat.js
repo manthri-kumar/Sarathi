@@ -284,6 +284,14 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
       s.trip.itinerary = { ...payload, pricing: undefined };
       return payload;
     }
+    if (/^(?:where is day\s*1|show (?:the )?(?:full|complete) itinerary|show (?:my|the) itinerary)\??$/i.test(raw) && s.trip?.destination) {
+      if (s.trip.itinerary?.type === "itinerary" && s.trip.itinerary.data?.length) return s.trip.itinerary;
+      if (s.trip.days && s.trip.travellers && s.trip.transport &&
+          s.trip.transportDetails?.type === s.trip.transport && s.trip.hotelType) {
+        return continueItinerary(s);
+      }
+      return { reply: "I need the remaining trip details before I can build a complete day-by-day itinerary. Your earlier choices are saved in this conversation." };
+    }
     const priceRequest = /\b(?:show|check|compare|current|live|refresh|ticket|train|bus|flight|room|hotel)\b.*\b(?:prices?|fares?|rates?|availability)\b|^(?:prices?|fares?|refresh quotes?)\??$/i.test(raw);
     const budgetRequest = /^(?:(?:what(?:'s| is)?|show|tell me)\s+)?(?:the |my |our )?(?:total |updated |current )?(?:budget(?: now| total| breakdown)?|(?:trip )?cost)\??$/i.test(raw);
     const cheaper = TripInput.wantsCheaperTrip(raw);
@@ -499,7 +507,7 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
         await Ctx.updateSessionContext(s, raw, reply, {
           intent: "greeting", city: city || null, extractTopic: false,
         });
-        return { reply: `${reply}${repromptFor(s.step, s.trip)}` };
+        return { reply };
       }
 
       /* ── FIX (root cause of both screenshots): an explicit new
@@ -527,7 +535,7 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
         await Ctx.updateSessionContext(s, raw, result.reply, {
           intent: "weather", city: city || null, extractTopic: false,
         });
-        return { reply: `${result.reply}${repromptFor(s.step, s.trip)}` };
+        return { reply: result.reply };
       }
 
       if (offTopicIntent.startsWith("nearby_")) {
@@ -555,13 +563,13 @@ async function answer(s, raw, { userId, lat, lng, city, requestId }) {
           intent: offTopicIntent, city: placeCity || null, extractTopic: false,
         });
         return {
-          reply: `${reply}${repromptFor(s.step, s.trip)}`,
+          reply,
         };
       }
 
       const answer   = await Ctx.askAIWithContext(s, raw, city || s.activeCity);
       await Ctx.updateSessionContext(s, raw, answer, { extractTopic: false });
-      return { reply: `${answer}${repromptFor(s.step, s.trip)}` };
+      return { reply: answer };
     }
 
     if (s.step === "source") {

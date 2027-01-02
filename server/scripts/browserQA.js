@@ -402,9 +402,12 @@ async function run() {
       await page.goto(base + "/dashboard");
       await page.getByRole("heading", { name: "Places in India" }).waitFor();
       assert.equal(await page.locator("#dashboard-city").count(), 0);
-      assert.deepEqual(await page.locator(".main-content").evaluate(el =>
-        [...el.querySelectorAll(".greeting,.qa-grid,.hero,.places-india,.city-picks")].map(node => node.className.split(" ")[0])),
-        ["greeting", "qa-grid", "hero", "places-india", "city-picks"]);
+      const dashboardSections = await page.locator(".main-content").evaluate(el =>
+        [...el.querySelectorAll(".greeting,.qa-grid,.hero,.rp-section,.places-india,.city-picks")]
+          .map(node => node.className.split(" ")[0]));
+      assert(!dashboardSections.includes("city-picks"));
+      assert.deepEqual(dashboardSections.filter(name => name !== "rp-section"),
+        ["greeting", "qa-grid", "hero", "places-india"]);
       await page.locator(".places-india").getByRole("button", { name: "Explore" }).first().click();
       await page.getByRole("dialog").getByRole("link", { name: /official guide/i }).waitFor();
       await page.keyboard.press("Escape");
@@ -417,8 +420,6 @@ async function run() {
         await page.setViewportSize(size(width));
         await page.locator(".places-india").scrollIntoViewIfNeeded();
         await shot("places-in-india-" + width);
-        await page.locator(".city-picks").scrollIntoViewIfNeeded();
-        await shot("discover-places-" + width);
         await page.screenshot({ path: path.join(out, "dashboard-complete-" + width + ".png"), fullPage: true });
       }
       await page.route("**/api/geocode/reverse?*", route => route.fulfill({ json: {

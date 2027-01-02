@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, waitFor, cleanup, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { LocationProvider, useLocationContext } from "./LocationContext";
 
@@ -33,4 +33,16 @@ test("prompt permission waits for an explicit GPS action", async () => {
   render(<MemoryRouter initialEntries={["/dashboard"]}><LocationProvider><Probe/></LocationProvider></MemoryRouter>);
   await waitFor(()=>expect(navigator.permissions.query).toBeDefined());
   expect(locate).not.toHaveBeenCalled();
+});
+test("denied permission exposes a recoverable status without inventing a city", async () => {
+  localStorage.setItem("token", "test-token");
+  Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+  Object.defineProperty(navigator, "permissions", { configurable: true, value: { query: async () => ({ state: "prompt" }) } });
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
+    getCurrentPosition: (_success, failure) => failure({ code: 1 }),
+  } });
+  render(<MemoryRouter initialEntries={["/dashboard"]}><LocationProvider><Probe /></LocationProvider></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Retry GPS" }));
+  await waitFor(() => expect(screen.getByText("locationDenied")).toBeInTheDocument());
+  expect(screen.queryByText("Visakhapatnam")).toBeNull();
 });

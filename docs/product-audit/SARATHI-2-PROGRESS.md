@@ -1,5 +1,13 @@
 # Sarathi 2.0 implementation progress
 
+## Dashboard and chatbot reliability follow-up
+
+Working from checkpoint `0980c34`. Removed the dashboard Discover Places panel, tightened shared content spacing, and moved long catalog attribution lines into an accessible photo-credit control. Replaced weak Kashmir, Kerala, Taj Mahal, Munnar, Darjeeling and Andaman assets with destination-verified Wikimedia Commons photos and retained author/license metadata. Nearby recommendations now avoid repeated automatic requests during an app session, expose authentication/rate-limit/provider states, and use the existing city search endpoint when GPS is unavailable. The backend still enforces provider IDs, exact distance validation, category filtering and the 150 km search geometry.
+
+Chat keeps only copy, regenerate, thumbs up and thumbs down response actions. Empty-state actions are translated in English, Hindi and Telugu, and contextual follow-ups are capped at four above the composer. The itinerary route now recognizes “where is Day 1” and reuses the accepted itinerary without repeating the duration question. The final gates passed 162 backend tests, 43 frontend tests, and a fresh production build. The isolated browser run passed 144 layout checks with no console or overflow errors, including authenticated GPS, provider-failure and category fixtures. Live Google Places inventory and paid booking quote coverage remain external limitations. Public launch remains NO-GO.
+
+Updated 2026-12-28. Local changes remain uncommitted pending review.
+
 ## Dashboard and Explore restoration
 
 Starting checkpoint `00ff377`. The dashboard now places the curated India collection after nearby recommendations and before Discover Places. The greeting has no permanent city input. The catalog keeps 18 destination photographs and three culinary photographs with their Wikimedia Commons author, license and original file links. Photography is resized for display. Curated cards include a source guide, map and account save. They have no popularity score.

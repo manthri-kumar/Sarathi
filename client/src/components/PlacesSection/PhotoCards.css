@@ -14,6 +14,11 @@
 .travel-photo-footer button, .travel-photo-dialog button { color: #a9ffd0; background: #173a2a; border: 1px solid #4c946d; border-radius: 12px; padding: 6px 11px; min-height: 38px; cursor: pointer; }
 .travel-photo-save { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #7b9289; border-radius: 50%; color: white; background: #081312d9; cursor: pointer; }
 .travel-photo-credit { display: block; width: fit-content; margin-top: 8px; font-size: .65rem; color: #c1d2d9; text-decoration: underline; }
+.travel-photo-credits { position: absolute; z-index: 3; top: 10px; left: 10px; max-width: min(240px, 70%); color: #eaf8ef; font-size: .69rem; }
+.travel-photo-credits summary { display: inline-block; list-style: none; padding: 5px 9px; border: 1px solid #b3d5c388; border-radius: 8px; background: #06120edb; cursor: pointer; }
+.travel-photo-credits summary::-webkit-details-marker { display: none; }
+.travel-photo-credits > div { display: grid; gap: 5px; padding: 8px; border-radius: 8px; background: #06120ef5; overflow-wrap: anywhere; }
+.travel-photo-credits a { color: #c5f8d6; text-decoration: underline; }
 .travel-photo-missing { position: absolute; top: 18px; left: 15px; display: inline-flex; align-items: center; gap: 5px; color: #c1d2d9; font-size: .8rem; }
 .travel-photo-dialog { position: fixed; margin: auto; inset: 0; width: min(520px, calc(100% - 28px)); max-height: 90dvh; padding: 20px; border: 1px solid #456154; border-radius: 16px; color: #f1f5f7; background: #101926; overflow: auto; }
 .travel-photo-dialog::backdrop { background: #050a12cc; }

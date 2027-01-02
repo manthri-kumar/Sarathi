@@ -4,18 +4,10 @@ import { ArrowDown, ArrowUp, Check, Copy, Maximize2, Minimize2, Pencil, RotateCc
 import "./ChatPanel.css";
 import MessageFormatter from "./MessageFormatter";
 import ChatCards from "./ChatCards";
-import ReportIssue from "../ReportIssue";
 import { useChatThread } from "./useChatThread";
 
-const TEMPLE_QUICK_ACTIONS = [
-  "What is special about this temple?",
-  "Darshan timings",
-  "Festivals here",
-  "Who is the presiding deity?",
-  "How to reach",
-];
-
-const GENERAL_QUICK_ACTIONS = ["Plan a trip", "Places near me", "Food near me", "Nearby hotels"];
+const TEMPLE_QUICK_ACTIONS = ["chatTempleHistory", "chatDarshanTimings", "chatTempleReach", "chatNearbyTemples"];
+const GENERAL_QUICK_ACTIONS = ["chatBudgetTrip", "chatItinerary", "chatPlacesNearMe", "chatExploreTemples", "chatFindHotels", "chatLocalFood"];
 
 
 function ChatThread({ closeChat, templeContext, location }) {
@@ -40,6 +32,8 @@ function ChatThread({ closeChat, templeContext, location }) {
   const locked = busy || !!edit || needsReload;
   const visible = pending ? [...messages.slice(0, pending.index), pending.question] : messages;
   const asked = new Set(visible.filter(item => item.sender === "user").map(item => item.text));
+  const lastReply = !pending && !failed && !edit ? [...messages].reverse().find(item => item.sender === "bot" && !item.welcome) : null;
+  const contextualActions = lastReply?.followUps?.filter(item => !asked.has(item.prompt)).slice(0, 4) || [];
 
   const renameConversation = id => {
     if (!renameValue.trim() || busy) return;
@@ -182,7 +176,6 @@ function ChatThread({ closeChat, templeContext, location }) {
           const user = visible[i - 1];
           const saved = msg.saved || /\b(?:save|store)\b.*\b(?:trip|plan|itinerary)\b/i.test(user?.text);
           const latest = i === visible.length - 1 && !pending;
-          const suggestions = latest && !failed && !edit ? msg.followUps?.filter(item => !asked.has(item.prompt)) : [];
           return (
             <div className={"chat-row " + msg.sender} key={msg.id}>
               {bot && <div className="chat-avatar" aria-hidden="true">{isTempleMode ? "🛕" : "✦"}</div>}
@@ -207,7 +200,6 @@ function ChatThread({ closeChat, templeContext, location }) {
                       </div>}
                     </div>}
                     {msg.type && <ChatCards msg={msg} sendMessage={sendMessage} latest={latest && !locked} />}
-                    {bot && latest && !msg.welcome && !locked && <ReportIssue area="chat" />}
                   </div>
 
                   {!bot && msg.turnId && <div className="chat-message-actions">
@@ -219,7 +211,7 @@ function ChatThread({ closeChat, templeContext, location }) {
                     <button onClick={event => copy(msg, event.currentTarget)} aria-label="Copy response" title="Copy response">
                       {copyStatus?.id === msg.id ? <Check size={15} /> : <Copy size={15} />}
                     </button>
-                    {msg.turnId && !isTempleMode && <>
+                    {msg.turnId && <>
                       {!saved && user?.turnId === msg.turnId && user.sender === "user" &&
                         <button disabled={locked} aria-label="Regenerate response" title="Regenerate response" onClick={() => regenerate(user)}>
                           <RotateCcw size={15} />
@@ -230,10 +222,6 @@ function ChatThread({ closeChat, templeContext, location }) {
                         disabled={locked} onClick={() => feedback(msg.turnId, "down")}><ThumbsDown size={15} /></button>
                     </>}
                     {copyStatus?.id === msg.id && <span role="status">{copyStatus.label}</span>}
-                  </div>}
-                  {suggestions?.length > 0 && <div className="action-chips">
-                    {suggestions.map(item => <button key={item.prompt} disabled={locked} className="action-chip"
-                      onClick={() => sendMessage(item.prompt)}>{item.label}</button>)}
                   </div>}
                 </>}
               </div>
@@ -260,7 +248,11 @@ function ChatThread({ closeChat, templeContext, location }) {
         {scrolledUp && <button className="chat-latest" onClick={focusLatest} aria-label="Scroll to latest message">
           <ArrowDown size={17} /></button>}
         {!asked.size && !failed && !historyError && !loading && <div className="chat-suggestions">
-          {starters.map(action => <button key={action} className="chat-sug-pill" onClick={() => sendMessage(action)}>{action}</button>)}
+          {starters.map(action => <button key={action} className="chat-sug-pill" onClick={() => sendMessage(ui(action))}>{ui(action)}</button>)}
+        </div>}
+        {asked.size > 0 && contextualActions.length > 0 && <div className="chat-suggestions chat-context-actions" aria-label={ui("chatFollowUps")}>
+          {contextualActions.map(item => <button key={item.prompt} disabled={locked} className="chat-sug-pill"
+            onClick={() => sendMessage(item.prompt)}>{item.label}</button>)}
         </div>}
         <div className="chat-input-row">
           <textarea ref={inputRef} rows={1} value={input} maxLength={2000} disabled={!!edit || needsReload}

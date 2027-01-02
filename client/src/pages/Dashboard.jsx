@@ -5,7 +5,6 @@ import Cards from "../components/Cards/Cards";
 import ChatPanel from "../components/ChatPanel/ChatPanel";
 import Hero from "../components/Hero/Hero";
 import { API_URL } from "../config";
-import DestinationPicks from "../components/PlacesSection/DestinationPicks";
 import PlacesInIndia from "../components/PlacesSection/PlacesInIndia";
 import RecommendedPlaces from "../components/PlacesSection/RecommendedPlaces";
 import { useTranslation } from "react-i18next";
@@ -16,7 +15,7 @@ import "../styles/layout.css";
 const Dashboard = () => {
   const [openChat, setOpenChat] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const {gps,manualCity,requestGps,status:locationError} = useLocationContext();
+  const {gps,manualCity,status:locationError} = useLocationContext();
 
   const [userName, setUserName] = useState("");
   const city = gps?.city || manualCity || "";
@@ -58,7 +57,6 @@ const Dashboard = () => {
   }, []);
 
   /* ================= LOCATION ================= */
-  const findNearby = () => requestGps();
 
   /* ================= TOUCH ================= */
 
@@ -169,10 +167,10 @@ const Dashboard = () => {
 {/* Recommended For You */}
 <RecommendedPlaces
   userLocation={userLocation}
+  city={city}
 />
 
 <PlacesInIndia />
-<DestinationPicks findNearby={findNearby} city={city} />
 
       </div>
 
