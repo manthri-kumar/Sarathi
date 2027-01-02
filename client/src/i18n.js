@@ -135,7 +135,8 @@ bestHotels: "Best Hotels",
     discoveryHiddenUnavailable: "Hidden-gem classification is not available from the current provider.",
     profileLoading: "Loading your profile…"
     ,uiVerified: "Verified", uiProfileReadOnly: "Only saved account data is shown", currentLanguage: "English",
-    savedFilters: "Saved trip filters", savedAll: "All saved", savedDrafts: "Drafts", savedReady: "Ready trips", savedRecent: "Recently saved", savedName: "Name", uiTravelProfile: "Travel profile"
+    savedFilters: "Saved trip filters", savedAll: "All saved", savedDrafts: "Drafts", savedReady: "Ready trips", savedRecent: "Recently saved", savedName: "Name", uiTravelProfile: "Travel profile",
+    itineraryStartingLocation: "Starting location", itineraryWhereFrom: "Where from?", itineraryDestination: "Destination", itineraryFindSuggestions: "Find suggestions", itineraryGenerate: "Generate AI itinerary", itinerarySearchResults: "Verified destination results for your search", itineraryCatalogIdeas: "Verified destination ideas from Sarathi's catalog", itineraryAdded: "Added", itineraryAdd: "Add to itinerary"
   }
 },
 
@@ -254,6 +255,7 @@ bestHotels: "Best Hotels",
     profileLoading: "మీ ప్రొఫైల్ లోడ్ అవుతోంది…",
     uiVerified: "ధృవీకరించబడింది", uiProfileReadOnly: "సేవ్ చేసిన ఖాతా డేటా మాత్రమే చూపబడుతుంది", currentLanguage: "ఇంగ్లీష్",
     savedFilters: "సేవ్ చేసిన ప్రయాణాల ఫిల్టర్లు", savedAll: "అన్నీ", savedDrafts: "డ్రాఫ్ట్‌లు", savedReady: "సిద్ధమైన ప్రయాణాలు", savedRecent: "ఇటీవల సేవ్ చేసినవి", savedName: "పేరు", uiTravelProfile: "ప్రయాణ ప్రొఫైల్",
+    itineraryStartingLocation: "ప్రారంభ స్థానం", itineraryWhereFrom: "ఎక్కడి నుంచి?", itineraryDestination: "గమ్యం", itineraryFindSuggestions: "సూచనలు కనుగొనండి", itineraryGenerate: "AI ప్రయాణ ప్రణాళిక రూపొందించండి", itinerarySearchResults: "మీ శోధనకు ధృవీకరించిన గమ్యాలు", itineraryCatalogIdeas: "సారథి కేటలాగ్‌లోని ధృవీకరించిన గమ్య ఆలోచనలు", itineraryAdded: "జోడించబడింది", itineraryAdd: "ప్రణాళికకు జోడించండి",
     enableLocation:
   "అన్వేషించడానికి స్థానాన్ని ప్రారంభించండి",
 
@@ -388,6 +390,7 @@ bestHotels:
     profileLoading: "आपकी प्रोफ़ाइल लोड हो रही है…",
     uiVerified: "सत्यापित", uiProfileReadOnly: "केवल सहेजे गए खाते का डेटा दिखाया गया है", currentLanguage: "अंग्रेज़ी",
     savedFilters: "सहेजी गई यात्राओं के फ़िल्टर", savedAll: "सभी", savedDrafts: "ड्राफ्ट", savedReady: "तैयार यात्राएँ", savedRecent: "हाल ही में सहेजे", savedName: "नाम", uiTravelProfile: "यात्रा प्रोफ़ाइल",
+    itineraryStartingLocation: "प्रस्थान स्थान", itineraryWhereFrom: "कहाँ से?", itineraryDestination: "गंतव्य", itineraryFindSuggestions: "सुझाव खोजें", itineraryGenerate: "AI यात्रा कार्यक्रम बनाएँ", itinerarySearchResults: "आपकी खोज के सत्यापित गंतव्य", itineraryCatalogIdeas: "सारथी कैटलॉग के सत्यापित गंतव्य विचार", itineraryAdded: "जोड़ा गया", itineraryAdd: "यात्रा में जोड़ें",
 
     enableLocation:
   "खोजने के लिए लोकेशन सक्षम करें",

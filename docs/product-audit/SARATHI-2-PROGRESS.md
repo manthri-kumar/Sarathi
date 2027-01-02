@@ -34,6 +34,12 @@ Correction evidence: focused classification 4/4 and frontend 16/16 passed; full 
 
 The visual screenshot review also corrected the mobile location-header alignment so Change location occupies its own right-aligned row instead of competing with the wrapped description. The 375 px Explore screenshot was reviewed after this fix; the landscape card remains readable with a single-line action.
 
+## Itinerary structural correction
+
+The Itinerary page now uses a dedicated two-row planning form: origin/destination, dates and travellers on row one; exact INR budget, transport, pace and a compact Generate AI Itinerary action on row two. Discovery remains a separate, low-emphasis Find suggestions action. The main workspace is a responsive 65/35 desktop split with a three-column dedicated landscape destination-card grid and a narrower Your Itinerary panel. Initial load uses four verified destination-catalog entries (with source-backed images and no invented ratings, prices or durations), while provider search results replace them after a destination search. Existing add/remove/reorder, replacement, travel-time scheduler, pricing validation, draft persistence and account ownership paths were preserved.
+
+The right panel retains journey/stay/accessibility settings, traveler summary, compact empty guidance, connected day timeline, Suggest Visit Order and Save Draft controls. Mobile stacks the form, destination cards and itinerary panel; 375 px and 1280 px screenshots were reviewed from the authenticated disposable browser harness. Final evidence: full frontend 45/45, backend 164/164, production build compiled, and browser QA 144/144 responsive checks with no page errors or overflow. Live route/provider and booking accuracy remain external release gates.
+
 ## Recommended Places remount regression fix
 
 The production dashboard showed a retry gate after location detection because `RecommendedPlaces` timestamped a request before it completed and rejected every remount for five minutes. This affected React Strict Mode, returning from Explore, and ordinary dashboard navigation. The flow now shares in-flight requests, keeps a per-account in-memory cache for five minutes, reuses valid cards on remount, refreshes stale results in the background, retries transient 429/5xx responses with bounded backoff, and keeps prior cards visible during refresh. The normal path no longer displays “already requested” or requires a manual retry. Provider errors still render a compact recovery state and no places are fabricated.

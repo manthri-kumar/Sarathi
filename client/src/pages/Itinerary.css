@@ -1075,3 +1075,53 @@
 .stop-controls button {background:#1d392d; color:#d3f8e4; border:1px solid #456a5a; border-radius:8px; min-height:40px; min-width:40px}
 .stop-controls button:disabled {opacity:.55}
 @media(max-width:600px){.plan-item {flex-wrap:wrap} .stop-controls {order:3; width:100%}}
+
+/* Production itinerary workspace */
+.planning-form-card { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "origin destination dates travellers" "budget transport pace generate" "discover discover discover discover"; align-items: stretch; gap: 12px; padding: 14px; }
+.planning-form-card .origin-seg { grid-area: origin; }
+.planning-form-card .destination-seg { grid-area: destination; }
+.planning-form-card .date-seg { grid-area: dates; }
+.planning-form-card .traveller-seg { grid-area: travellers; }
+.planning-form-card .budget-seg { grid-area: budget; }
+.planning-form-card .transport-seg { grid-area: transport; }
+.planning-form-card .pace-seg { grid-area: pace; }
+.planning-form-card .generate-form-btn { grid-area: generate; width: 100%; margin: 0; }
+.planning-form-card .discovery-btn { grid-area: discover; justify-self: start; width: auto; min-height: 34px; padding: 8px 14px; color: var(--text-2); background: transparent; border: 1px solid var(--border); font-size: .78rem; }
+.planning-form-card .search-segment { min-height: 68px; box-sizing: border-box; }
+.planning-form-card .search-segment label { display: block; }
+.itin-grid { grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr); gap: 18px; }
+.places-panel { min-height: 0; padding: 18px; }
+.itinerary-place-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.itinerary-place-card { display: flex; flex-direction: column; overflow: hidden; min-width: 0; border: 1px solid #29394a; border-radius: 12px; background: #111b29; transition: transform .18s ease, border-color .18s ease; }
+.itinerary-place-card:hover { transform: translateY(-2px); border-color: #3c795c; }
+.itinerary-place-image { position: relative; aspect-ratio: 2 / 1; overflow: hidden; background: #162832; }
+.itinerary-place-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.itinerary-place-image > span { position: absolute; top: 9px; left: 9px; padding: 4px 7px; border-radius: 5px; color: #f4fff8; background: #071016c7; font-size: .65rem; }
+.itinerary-place-missing { display: grid; place-items: center; height: 100%; color: #9db2b9; font-size: .75rem; }
+.itinerary-place-info { display: flex; flex: 1; flex-direction: column; padding: 11px; }
+.itinerary-place-info h3 { display: -webkit-box; overflow: hidden; min-height: 2.35em; margin: 0; color: #f4fff8; font-size: .92rem; line-height: 1.18; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.itinerary-place-info p { overflow: hidden; margin: 5px 0; color: #9eb1ba; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
+.itinerary-place-rating { color: #ffd665; font-size: .72rem; }
+.itinerary-place-info button { width: 100%; min-height: 33px; margin-top: auto; border: 1px solid #427d5e; border-radius: 7px; color: #a9ffd0; background: #173a2a; cursor: pointer; font-size: .72rem; }
+.itinerary-place-info button:disabled { opacity: .65; cursor: default; }
+.itinerary-place-info .itinerary-place-details { margin-top: 6px; border-color: transparent; color: #8fa7ad; background: transparent; }
+.plan-panel { padding: 18px; }
+.itinerary-view { position: relative; padding-left: 14px; }
+.itinerary-view::before { content: ""; position: absolute; left: 2px; top: 8px; bottom: 8px; width: 2px; background: #2e8a62; }
+.itin-day { position: relative; }
+.itin-day::before { content: ""; position: absolute; left: -17px; top: 2px; width: 9px; height: 9px; border: 2px solid #4fe49a; border-radius: 50%; background: #101827; }
+@media (max-width: 1100px) { .itinerary-place-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  .planning-form-card { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "origin destination" "dates travellers" "budget transport" "pace generate" "discover discover"; }
+  .itin-grid { grid-template-columns: 1fr; }
+  .plan-column { order: 2; }
+}
+@media (max-width: 600px) {
+  .planning-form-card { grid-template-columns: 1fr; grid-template-areas: "origin" "destination" "dates" "travellers" "budget" "transport" "pace" "generate" "discover"; }
+  .itinerary-place-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .itinerary-place-info { padding: 9px; }
+  .itinerary-place-info h3 { font-size: .82rem; }
+  .itinerary-place-info p { font-size: .66rem; }
+}
+@media (max-width: 380px) { .itinerary-place-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .itinerary-place-card { transition: none; } }

@@ -9,6 +9,7 @@ import { buildTripPayload } from "../services/tripPayload";
 import "./Itinerary.css";
 import QuoteBreakdown from "../components/ChatPanel/QuoteBreakdown";
 import { initialPreferences, draftStorageKey, orderedStops, plannerInput, persistentItinerary, reviseDay } from "../services/itineraryDraft";
+import destinationCatalog from "../components/PlacesSection/destinationCatalog.json";
 
 const API_BASE = API_URL;
 const GOOGLE_KEY = process.env.REACT_APP_GOOGLE_MAPS_KEY || "";
@@ -67,6 +68,7 @@ function PlaceDetailsModal({ place, onClose, onAdd, alreadyAdded }) {
 
   useEffect(() => {
     let cancelled = false;
+    if (!place.placeId) { setDetail(place); setLoading(false); return () => { cancelled = true; }; }
     setLoading(true);
     fetch(`${API_BASE}/api/places/details/${place.placeId || place.id}`)
       .then((r) => r.json())
@@ -225,6 +227,25 @@ function PlaceDetailsModal({ place, onClose, onAdd, alreadyAdded }) {
   );
 }
 
+function ItineraryPlaceCard({ place, added, onAdd, onDetails }) {
+  const { t: ui } = useUiTranslation();
+  const [broken, setBroken] = useState(false);
+  const tags = place.tags || (place.name.toLowerCase().includes("beach") ? ["Coastal"] : place.name.toLowerCase().includes("hampi") ? ["Heritage"] : ["Destination"]);
+  return <article className="itinerary-place-card">
+    <div className="itinerary-place-image">
+      {place.image && !broken ? <img src={place.image} alt={place.name} loading="lazy" onError={() => setBroken(true)} /> : <div className="itinerary-place-missing">{ui("photoUnavailable")}</div>}
+      <span>{tags[0]}</span>
+    </div>
+    <div className="itinerary-place-info">
+      <h3 title={place.name}>{place.name}</h3>
+      <p>{place.address}</p>
+      {Number.isFinite(place.rating) && <small className="itinerary-place-rating">★ {place.rating}{Number.isFinite(place.reviewCount) ? ` (${place.reviewCount} ${ui("reviewCount")})` : ""}</small>}
+      <button type="button" onClick={() => onAdd(place)} disabled={added}>{added ? `✓ ${ui("itineraryAdded")}` : `+ ${ui("itineraryAdd")}`}</button>
+      <button type="button" className="itinerary-place-details" onClick={() => onDetails(place)}>{ui("explore")} →</button>
+    </div>
+  </article>;
+}
+
 /* ════════════════════════════════════════════════════════════════
    MINI MAP
 ════════════════════════════════════════════════════════════════ */
@@ -286,7 +307,8 @@ export default function Itinerary() {
   const [travellerOpen, setTravellerOpen] = useState(false);
   const [activeFilter, setActiveFilter]  = useState("");
 
-  const [places,      setPlaces]      = useState([]);
+  const [places,      setPlaces]      = useState(() => destinationCatalog.slice(0, 4).map(place => ({ ...place, address: place.address, tags: [place.name === "Hampi" ? "Heritage" : place.name.includes("Kerala") ? "Backwaters" : "Destination"] })));
+  const [hasSearched, setHasSearched] = useState(false);
   const [loading,     setLoading]     = useState(false);
   const [error,       setError]       = useState("");
 
@@ -361,6 +383,7 @@ export default function Itinerary() {
     if (!city.trim()) return;
     setLoading(true);
     setError("");
+    setHasSearched(true);
     setPlaces([]);
     setItinerary(null);
 
@@ -525,11 +548,19 @@ export default function Itinerary() {
         {/* ══════════════════════════════════════════════════════
             SEARCH BAR — premium Google Travel style
         ══════════════════════════════════════════════════════ */}
-        <div className="search-bar-card">
+        <div className="search-bar-card planning-form-card">
           {/* destination input */}
+          <div className="search-segment origin-seg">
+            <span className="seg-icon">⌖</span>
+            <label htmlFor="itinerary-origin">{ui("itineraryStartingLocation")}</label>
+            <input id="itinerary-origin" className="seg-input" type="text" placeholder={ui("itineraryWhereFrom")} value={settings.origin} name="origin" onChange={updateSetting} />
+          </div>
+
           <div className="search-segment destination-seg">
             <span className="seg-icon">📍</span>
+            <label htmlFor="itinerary-destination">{ui("itineraryDestination")}</label>
             <input
+              id="itinerary-destination"
               className="seg-input"
               type="text"
               placeholder="Where to?"
@@ -542,7 +573,7 @@ export default function Itinerary() {
 
           <div className="search-divider" />
 
-          <div className="search-segment">
+          <div className="search-segment transport-seg">
             <label htmlFor="itinerary-transport">{ui("ui_local_transport")}</label>
             <select id="itinerary-transport" value={transportMode} onChange={(e) => setTransportMode(e.target.value)}>
               <option value="car">Car</option><option value="bike">Bike</option><option value="walking">Walking</option>
@@ -550,7 +581,7 @@ export default function Itinerary() {
             </select>
           </div>
 
-          <div className="search-segment">
+          <div className="search-segment pace-seg">
             <label htmlFor="itinerary-pace">{ui("ui_pace")}</label>
             <select id="itinerary-pace" value={pace} onChange={(e) => setPace(e.target.value)}>
               <option value="standard">Standard</option><option value="relaxed">Relaxed</option>
@@ -626,8 +657,11 @@ export default function Itinerary() {
           </div>
 
           {/* search button */}
-          <button className="search-main-btn" onClick={handleSearch} disabled={loading}>
-            {loading ? <span className="btn-spinner" /> : "🔍 Search"}
+          <button className="search-main-btn discovery-btn" onClick={handleSearch} disabled={loading}>
+            {loading ? <span className="btn-spinner" /> : ui("itineraryFindSuggestions")}
+          </button>
+          <button className="search-main-btn generate-form-btn" onClick={() => generateItinerary()} disabled={!ready || !planCount || itinLoading}>
+            {itinLoading ? <span className="btn-spinner" /> : `✦ ${ui("itineraryGenerate")}`}
           </button>
         </div>
 
@@ -663,7 +697,7 @@ export default function Itinerary() {
               <span className="panel-icon">📖</span>
               <div>
                 <h2>{ui("ui_suggested_places")}</h2>
-                <p>Handpicked top destinations for you</p>
+                <p>{hasSearched ? ui("itinerarySearchResults") : ui("itineraryCatalogIdeas")}</p>
               </div>
             </div>
 
@@ -702,69 +736,10 @@ export default function Itinerary() {
 
             {/* place list */}
             {!loading && places.length > 0 && (
-              <div className="places-list">
+              <div className="itinerary-place-grid">
                 {places.map((place, idx) => {
                   const isAdded = !!plan[place.id];
-                  return (
-                    <div key={place.id} className={`place-card ${isAdded ? "is-added" : ""}`}>
-                      {/* number badge */}
-                      <div className="place-num">{idx + 1}</div>
-
-                      {/* image */}
-                      <div className="place-img-wrap">
-                        <img
-                          src={place.image}
-                          alt={place.name}
-                          loading="lazy"
-                          onError={(e) => {
-                            e.target.style.display = "none";
-                          }}
-                        />
-                      </div>
-
-                      {/* info */}
-                      <div className="place-info">
-                        <h3 className="place-name">{place.name}</h3>
-                        <p className="place-addr">{place.address}</p>
-
-                        <div className="place-meta-row">
-                          {place.rating && (
-                            <span className="place-rating">
-                              ⭐ {place.rating}
-                              {place.reviewCount && (
-                                <span className="place-reviews"> ({(place.reviewCount / 1000).toFixed(1)}K reviews)</span>
-                              )}
-                            </span>
-                          )}
-                          <div className="place-tags">
-                            {(place.tags || []).slice(0, 2).map((t, i) => (
-                              <span key={i} className="place-tag">{t}</span>
-                            ))}
-                          </div>
-                        </div>
-
-                        {place.description && (
-                          <p className="place-desc">{place.description}</p>
-                        )}
-                      </div>
-
-                      {/* actions */}
-                      <div className="place-actions">
-                        <button
-                          className={`add-btn ${isAdded ? "added" : ""}`}
-                          onClick={() => isAdded ? removeFromPlan(place.id) : setSelectedPlace(place)}
-                        >
-                          {isAdded ? "✓ Added" : "+ Add"}
-                        </button>
-                        <button
-                          className="details-btn"
-                          onClick={() => setSelectedPlace(place)}
-                        >
-                          View Details ›
-                        </button>
-                      </div>
-                    </div>
-                  );
+                  return <ItineraryPlaceCard key={place.id} place={place} added={isAdded} onAdd={addToPlan} onDetails={setSelectedPlace} />;
                 })}
               </div>
             )}
