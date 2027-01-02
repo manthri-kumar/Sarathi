@@ -10,6 +10,7 @@ import { LocationProvider } from "./context/LocationContext";
 import "./styles/product-polish.css";
 
 import Explore from "./pages/Explore";
+import "./styles/premium.css";
 const Itinerary = lazy(() => import("./pages/Itinerary"));
 const MyTrips = lazy(() => import("./pages/MyTrips"));
 const Saved = lazy(() => import("./pages/Saved"));

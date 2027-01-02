@@ -18,6 +18,10 @@ Work from the current repository and `docs/product-audit/SARATHI-2-PROGRESS.md`.
 
 ## Implementation and release
 
+Use the approved Sarathi references for layout and hierarchy. Keep the original dashboard sequence and authentication design. Reuse the navy, charcoal, forest green and emerald tokens in `client/src/styles/premium.css`. Check English, Telugu and Hindi with the document language set correctly. Translate interface labels without changing provider names, quoted passages or prices.
+
+For visual changes, retain before and after evidence at 320, 375, 390, 768, 1024, 1280, 1440 and 1920 px. Review the rendered screenshots as well as overflow checks. Use disposable accounts and describe which results use fixtures.
+
 Work one phase at a time, read only related files, and run focused tests after a change. At a release boundary run both full suites, a production build, and authenticated desktop/mobile browser journeys. Inspect generated answers and actual provider response bodies, not just status codes. Record fixture and live evidence separately, including limitations and provider request cost.
 
 Review staged files for secrets, `.env`, personal files, and unrelated artifacts. Do not infer permission to provision a paid provider or deploy from this skill. Follow the current user's authorization. Confirm the actual Git commit and deployed frontend/backend versions; use a safe rollback if a critical regression appears. Keep public launch at NO-GO while critical trust, security, accuracy, or user-data criteria remain unverified.

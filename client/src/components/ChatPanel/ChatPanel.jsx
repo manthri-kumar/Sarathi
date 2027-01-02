@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { ArrowDown, ArrowUp, Check, Copy, Maximize2, Minimize2, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import "./ChatPanel.css";
@@ -18,6 +19,7 @@ const GENERAL_QUICK_ACTIONS = ["Plan a trip", "Places near me", "Food near me", 
 
 
 function ChatThread({ closeChat, templeContext, location }) {
+  const { t: ui } = useUiTranslation();
   const isTempleMode = !!templeContext;
   const starters = isTempleMode ? TEMPLE_QUICK_ACTIONS : GENERAL_QUICK_ACTIONS;
   const {
@@ -98,7 +100,7 @@ function ChatThread({ closeChat, templeContext, location }) {
   };
 
   return (
-    <section className={`chat-panel${expanded ? " chat-panel-expanded" : ""}`} aria-label={isTempleMode ? "Temple Guide" : "Sarathi AI"}>
+    <section className={`chat-panel${expanded ? " chat-panel-expanded" : ""}`} aria-label={isTempleMode ? ui("ui_temple_guide") : "Sarathi AI"}>
       {/* ── HEADER ── */}
       <div className="chat-header">
         <div className="chat-header-left">
@@ -107,30 +109,30 @@ function ChatThread({ closeChat, templeContext, location }) {
             <span className="chat-status-dot" />
           </div>
           <div className="chat-header-info">
-            <h3 className="chat-header-title">{isTempleMode ? "Temple Guide" : "Sarathi AI"}</h3>
+            <h3 className="chat-header-title">{isTempleMode ? ui("ui_temple_guide") : "Sarathi AI"}</h3>
             <span className="chat-header-subtitle">
               {isTempleMode
                 ? templeContext.name.length > 34
                   ? templeContext.name.substring(0, 34) + "…"
                   : templeContext.name
-                : "Your AI travel companion"}
+                : ui("ui_your_ai_travel_companion")}
             </span>
           </div>
         </div>
         <div className="chat-header-actions">
           <button className="chat-icon-btn chat-expand-btn" onClick={() => setExpanded(value => !value)}
-            aria-label={expanded ? "Return to compact chat" : "Expand chat"} aria-pressed={expanded}>
+            aria-label={expanded ? ui("ui_return_to_compact_chat") : ui("ui_expand_chat")} aria-pressed={expanded}>
             {expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
           </button>
-          {!isTempleMode && <button className="chat-icon-btn" disabled={busy} onClick={toggleHistory} aria-label="Conversation history"
-            title="Conversation history" aria-expanded={!!conversations}>☷</button>}
-          <button className="chat-icon-btn" disabled={busy} onClick={() => switchThread("new")} aria-label="New chat" title="New chat">
+          {!isTempleMode && <button className="chat-icon-btn" disabled={busy} onClick={toggleHistory} aria-label={ui("ui_conversation_history")}
+            title={ui("ui_conversation_history")} aria-expanded={!!conversations}>☷</button>}
+          <button className="chat-icon-btn" disabled={busy} onClick={() => switchThread("new")} aria-label={ui("ui_new_chat")} title={ui("ui_new_chat")}>
             ↺
           </button>
           <button
             className="chat-icon-btn chat-close-btn"
             onClick={closeChat}
-            aria-label="Close"
+            aria-label={ui("ui_close")}
           >
             ✕
           </button>
@@ -140,26 +142,26 @@ function ChatThread({ closeChat, templeContext, location }) {
       {historyError && <div className="chat-history-error" role="alert">{historyError}{needsReload && <button disabled={busy} onClick={() => switchThread("load")}>Reload conversation</button>}</div>}
       <div className="chat-workspace">
       {conversations && !isTempleMode && (
-        <div className="chat-history-panel" aria-label="Previous conversations">
-          <strong>Previous conversations</strong>
-          {conversations.length === 0 && <p>No saved conversations yet. Starting a new chat archives the current thread.</p>}
+        <div className="chat-history-panel" aria-label={ui("ui_previous_conversations")}>
+          <strong>{ui("ui_previous_conversations")}</strong>
+          {conversations.length === 0 && <p>{ui("ui_no_saved_conversations_yet_starting_a_new_chat_archives_the_current_thread")}</p>}
           {conversations.map((item) => (
             <div className="chat-history-item" key={item.id}>
               {renamingId === item.id ? (
                 <>
-                  <input value={renameValue} maxLength={80} aria-label="Conversation title"
+                  <input value={renameValue} maxLength={80} aria-label={ui("ui_conversation_title")}
                     onChange={(event) => setRenameValue(event.target.value)}
                     onKeyDown={(event) => { if (event.key === "Enter") renameConversation(item.id); }} />
-                  <button disabled={busy || !renameValue.trim()} onClick={() => renameConversation(item.id)}>Save</button>
-                  <button onClick={() => setRenamingId(null)}>Cancel</button>
+                  <button disabled={busy || !renameValue.trim()} onClick={() => renameConversation(item.id)}>{ui("ui_save")}</button>
+                  <button onClick={() => setRenamingId(null)}>{ui("ui_cancel")}</button>
                 </>
               ) : (
                 <>
                   <button className="chat-history-title" disabled={busy} onClick={() => switchThread("resume", item.id)}>{item.title}</button>
-                  <button onClick={() => { setRenamingId(item.id); setRenameValue(item.title); }} aria-label={`Rename ${item.title}`}>Rename</button>
+                  <button onClick={() => { setRenamingId(item.id); setRenameValue(item.title); }} aria-label={`Rename ${item.title}`}>{ui("ui_rename")}</button>
                   <button disabled={busy} onClick={() => {
                     if (window.confirm("Delete this conversation permanently?")) changeArchive(item.id);
-                  }} aria-label={`Delete ${item.title}`}>Delete</button>
+                  }} aria-label={`Delete ${item.title}`}>{ui("ui_delete")}</button>
                 </>
               )}
             </div>
@@ -169,7 +171,7 @@ function ChatThread({ closeChat, templeContext, location }) {
 
 
       <div className="chat-thread">
-      <div className="chat-body" ref={bodyRef} role="log" aria-label="Conversation"
+      <div className="chat-body" ref={bodyRef} role="log" aria-label={ui("ui_conversation")}
         onScroll={event => {
           const el = event.currentTarget;
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
@@ -210,8 +212,7 @@ function ChatThread({ closeChat, templeContext, location }) {
 
                   {!bot && msg.turnId && <div className="chat-message-actions">
                     <button disabled={locked} onClick={() => setEdit(msg)} aria-label="Edit message" title="Edit message">
-                      <Pencil size={15} /> Edit
-                    </button>
+                      <Pencil size={15} />{ui("ui_edit")}</button>
                   </div>}
 
                   {bot && !msg.welcome && <div className="chat-message-actions">
@@ -244,13 +245,13 @@ function ChatThread({ closeChat, templeContext, location }) {
           {pending.text ? <div className="chat-bubble chat-streaming">
             <MessageFormatter text={pending.text} />
           </div> : <div className="chat-typing" role="status">
-            <span className="sr-only">Sarathi is thinking…</span><span /><span /><span />
+            <span className="sr-only">{ui("ui_sarathi_is_thinking")}</span><span /><span /><span />
           </div>}
         </div>}
         {failed && <div className="chat-failure" role="alert">
           <p>{failed.payload.message}</p>
           <span>{failed.message}</span>
-          <button className="chat-retry-btn" disabled={locked} onClick={() => { focusLatest(); retry(); }}>Retry</button>
+          <button className="chat-retry-btn" disabled={locked} onClick={() => { focusLatest(); retry(); }}>{ui("ui_retry")}</button>
         </div>}
         {loading && !instance && !isTempleMode && <p role="status">Loading conversation…</p>}
       </div>
@@ -263,17 +264,17 @@ function ChatThread({ closeChat, templeContext, location }) {
         </div>}
         <div className="chat-input-row">
           <textarea ref={inputRef} rows={1} value={input} maxLength={2000} disabled={!!edit || needsReload}
-            onChange={event => setInput(event.target.value)} aria-label="Message Sarathi"
+            onChange={event => setInput(event.target.value)} aria-label={ui("ui_message_sarathi")}
             onKeyDown={event => {
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
               if (window.matchMedia?.("(pointer: coarse)").matches) return;
               event.preventDefault();
               sendMessage();
             }}
-            placeholder={isTempleMode ? "Ask about " + templeContext.name + "…" : "Ask Sarathi anything…"}
+            placeholder={isTempleMode ? ui("ui_ask_about_temple", { name: templeContext.name }) : ui("ui_ask_sarathi")}
             className="chat-input-field" />
           <button className="chat-send-btn" onClick={pending ? stop : () => sendMessage()}
-            disabled={!pending && (locked || !input.trim())} aria-label={pending ? "Stop response" : "Send"}>
+            disabled={!pending && (locked || !input.trim())} aria-label={ui(pending ? "ui_stop_response" : "ui_send")}>
             {pending ? <Square size={15} fill="currentColor" /> : <ArrowUp size={21} />}
           </button>
         </div>

@@ -1,5 +1,11 @@
 # Sarathi 2.0 implementation progress
 
+## Premium interface milestone
+
+Starting checkpoint `a0e6b95`. The existing browser evidence showed tall dashboard actions, mixed surface colors, dense chat bubbles and clipped mobile temple search. The interface now uses shared navy, charcoal, forest green and emerald tokens. The changes cover dashboard, discovery, planners, chat, temple views, trip library, profile and notifications. The approved authentication layout remains in place. Common field labels, headings and selected chat controls now use English, Telugu and Hindi resources. App-wide translation, the full temple content review, and populated live-provider visual coverage remain open.
+
+Desktop and mobile comparison sheets cover authentication, discovery, planning, trip library, profile and chat. The second visual pass corrected wrapped action titles beside compact chat, a clipped temple search button and the Day Planner form spacing. Temple Details screenshots show the provider error state. The browser harness uses an isolated database and does not establish live provider availability, factual accuracy or booking coverage.
+
 Updated 2026-12-28. `d23a71e` is deployed; later work is local until verified and pushed.
 
 ## Checkpoints

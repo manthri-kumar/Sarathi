@@ -2,6 +2,7 @@ import React from "react";
 import { webcrypto } from "crypto";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ChatPanel from "./ChatPanel";
+import "../../i18n";
 
 const json = data => ({ ok: true, json: async () => data });
 const frame = data => ({ value: new TextEncoder().encode(JSON.stringify(data) + "\n") });

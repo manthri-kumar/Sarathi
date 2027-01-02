@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import "./TripPlanner.css";
 import QuoteBreakdown from "../components/ChatPanel/QuoteBreakdown";
@@ -6,6 +7,7 @@ import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
 import { API_URL } from "../config";
 export default function TripPlanner() {
+  const { t: ui } = useUiTranslation();
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [error, setError] = useState("");
@@ -134,7 +136,7 @@ export default function TripPlanner() {
 
 <div className="trip-page">
       <div className="trip-header">
-        <h1>Budget Explorer</h1>
+        <h1>{ui("ui_budget_explorer")}</h1>
         <p>
           Choose a destination or start with your budget. Only verified prices count toward the trip total.
         </p>
@@ -146,13 +148,13 @@ export default function TripPlanner() {
 
         <div className="trip-grid">
           <div>
-            <label htmlFor="trip-origin">Origin city</label>
+            <label htmlFor="trip-origin">{ui("ui_origin_city")}</label>
             <input id="trip-origin" className="trip-input" placeholder="Visakhapatnam" value={form.origin}
               onChange={(e) => setForm({ ...form, origin: e.target.value })} />
           </div>
 
           <div>
-            <label htmlFor="trip-destination">{form.mode==="budget" ? "Destination (optional)" : "Destination"}</label>
+            <label htmlFor="trip-destination">{form.mode==="budget" ? "Destination (optional)" : ui("ui_destination")}</label>
             <input
               id="trip-destination"
               className="trip-input"
@@ -168,7 +170,7 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label htmlFor="trip-days">Days</label>
+            <label htmlFor="trip-days">{ui("ui_days")}</label>
             <input
               id="trip-days"
               className="trip-input"
@@ -183,11 +185,11 @@ export default function TripPlanner() {
             />
           </div>
 
-          <div><label htmlFor="trip-start">Start date</label><input id="trip-start" className="trip-input" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></div>
-          <div><label htmlFor="trip-end">End date</label><input id="trip-end" className="trip-input" type="date" min={form.startDate || undefined} value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>
+          <div><label htmlFor="trip-start">{ui("ui_start_date")}</label><input id="trip-start" className="trip-input" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></div>
+          <div><label htmlFor="trip-end">{ui("ui_end_date")}</label><input id="trip-end" className="trip-input" type="date" min={form.startDate || undefined} value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>
 
           <div>
-            <label htmlFor="trip-travellers">Travellers</label>
+            <label htmlFor="trip-travellers">{ui("ui_travellers")}</label>
             <input
               id="trip-travellers"
               className="trip-input"
@@ -203,7 +205,7 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label htmlFor="trip-budget">Budget (₹)</label>
+            <label htmlFor="trip-budget">{ui("ui_budget")}</label>
             <input
               id="trip-budget"
               className="trip-input"
@@ -219,7 +221,7 @@ export default function TripPlanner() {
           </div>
 
           <div>
-            <label htmlFor="trip-transport">Transport</label>
+            <label htmlFor="trip-transport">{ui("ui_transport")}</label>
             <select
               id="trip-transport"
               className="trip-input"
@@ -259,8 +261,8 @@ export default function TripPlanner() {
             </select>
           </div>
 
-          {form.hotelType!=="none" && +form.days!==1 && <label>Rooms<input type="number" min="1" max={form.travellers || 50} className="trip-input" value={form.rooms} onChange={e=>setForm({...form,rooms:e.target.value})}/></label>}
-          <label>Interest<select className="trip-input" value={form.interest} onChange={e=>setForm({...form,interest:e.target.value})}>
+          {form.hotelType!=="none" && +form.days!==1 && <label>{ui("ui_rooms")}<input type="number" min="1" max={form.travellers || 50} className="trip-input" value={form.rooms} onChange={e=>setForm({...form,rooms:e.target.value})}/></label>}
+          <label>{ui("ui_interest")}<select className="trip-input" value={form.interest} onChange={e=>setForm({...form,interest:e.target.value})}>
             <option value="">Any interest</option>{["nature","temple","heritage","beach","food","adventure","family"].map(x=><option key={x}>{x}</option>)}
           </select></label>
           <div>
@@ -288,7 +290,7 @@ export default function TripPlanner() {
         >
           {loading
             ? "Generating..."
-            : "Plan visits"}
+            : ui("ui_plan_visits")}
         </button>}
 
       </div>
@@ -311,7 +313,7 @@ export default function TripPlanner() {
           <button onClick={()=>setForm({...form,...request,rooms:request.rooms || "",startDate:request.startDate || "",endDate:request.endDate || "",interest:request.interest || "",mode:"destination"})}>Choose {request.destination}</button>
         </article>)}
       </div>}
-      {result?.pricing && <div className="budget-card"><h2>Travel prices</h2>
+      {result?.pricing && <div className="budget-card"><h2>{ui("ui_travel_prices")}</h2>
         {result.warning && <p>{result.warning}</p>}
         <QuoteBreakdown pricing={result.pricing}/>
         <ReportIssue area="pricing"/>

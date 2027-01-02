@@ -23,7 +23,7 @@ const bind = async server => {
   await once(server, "listening");
   return server.address().port;
 };
-const widths = [360,375,390,768,1024,1280,1440,1920];
+const widths = [320,375,390,768,1024,1280,1440,1920];
 const size = width => ({ width, height: width < 768 ? 812 : 900 });
 const evidence = { mode: pass, checks: [], responses: [], layouts: [], errors: [] };
 function check(name) { evidence.checks.push(name); console.log("PASS", name); }
@@ -156,7 +156,7 @@ async function run() {
             blank:!document.body.innerText.trim() || !!document.querySelector(".page-wait"), missingKeys:/\b(?:dashboard|profile|common|explore|nav|auth)\.\w+\b/.test(document.body.innerText)};
         });
         evidence.layouts.push({name,width,...item});
-        if ([375,1280].includes(width)) await shot(name+"-"+width);
+        if (process.argv.includes("--visual") || [375,1280].includes(width)) await shot(name+"-"+width);
       }
       await page.setViewportSize(size(1280));
     }
@@ -373,6 +373,27 @@ async function run() {
       await page.waitForTimeout(450);
       assert(new URL(page.url()).pathname==="/"+route);
       await layouts(route.replace("/qa-unavailable","-detail"));
+      if (route === "dashboard" && process.argv.includes("--visual")) {
+        await page.getByRole("button", { name: "Open Notifications" }).filter({ visible: true }).click();
+        await layouts("notifications");
+      }
+    }
+    if (process.argv.includes("--visual")) {
+      for (const [locale, headings] of Object.entries({
+        te: ["బడ్జెట్ ప్రయాణ ప్రణాళిక", "ఆలయాలను అన్వేషించండి", "సేవ్ చేసిన ప్రయాణాలు"],
+        hi: ["बजट यात्रा योजना", "मंदिर खोजें", "सहेजी गई यात्राएँ"],
+      })) {
+        await page.evaluate(value => localStorage.setItem("i18nextLng", value), locale);
+        await page.setViewportSize(size(375));
+        for (const [index, route] of ["trip-planner", "temples", "saved"].entries()) {
+          await page.goto(base + "/" + route);
+          await page.getByRole("heading", { name: headings[index], exact: true }).waitFor();
+          assert.equal(await page.locator("html").getAttribute("lang"), locale);
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          await shot(route + "-" + locale + "-375");
+        }
+      }
+      check("Telugu and Hindi headings and mobile widths on Budget, Temples and Saved");
     }
     await api(a,"trips/"+trip._id,"DELETE");
     await api(a,"saved/"+saved._id,"DELETE");

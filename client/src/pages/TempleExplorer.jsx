@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import axiosInstance from "axios";
@@ -43,6 +44,7 @@ const TempleCard = ({
   savedIds,
   userLocation,
 }) => {
+  const { t: ui } = useUiTranslation();
   const isSaved = savedIds.includes(temple.id);
 
   const getDistance = () => {
@@ -97,7 +99,7 @@ const TempleCard = ({
               }`}
             >
               <span className="te-badge-dot" />
-              {temple.openNow ? "Open Now" : "Closed"}
+              {temple.openNow ? ui("ui_open_now") : "Closed"}
             </span>
           )}
         </div>
@@ -164,6 +166,7 @@ const TempleCard = ({
 
 /* ─── Main TempleExplorer ───────────────────────────── */
 export default function TempleExplorer() {
+  const { t: ui } = useUiTranslation();
   const navigate = useNavigate();
 
   const [temples, setTemples]           = useState([]);
@@ -306,8 +309,8 @@ export default function TempleExplorer() {
               </button>
              
               <div className="te-hero-heading">
-                <h1>Temple Discovery</h1>
-                <p>Find sacred temples near you, powered by Google Places</p>
+                <h1>{ui("ui_temple_discovery")}</h1>
+                <p>{ui("ui_find_sacred_temples_near_you_powered_by_google_places")}</p>
               </div>
             </div>
 
@@ -321,9 +324,7 @@ export default function TempleExplorer() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="te-search-input"
                 />
-                <button type="submit" className="te-search-btn">
-                  Search
-                </button>
+                <button type="submit" className="te-search-btn">{ui("ui_search")}</button>
               </div>
             </form>
           </div>
@@ -339,7 +340,7 @@ export default function TempleExplorer() {
                 onClick={() => setFilter(f)}
               >
                 {f === "all"
-                  ? "All Temples"
+                  ? ui("ui_all_temples")
                   : f === "open"
                   ? "Open Now"
                   : "Top Rated"}
@@ -421,10 +422,8 @@ export default function TempleExplorer() {
         ) : !loading && temples.length === 0 && !error ? (
           <div className="te-empty">
             <GopuramIcon size={48} color="var(--te-text-dim)" />
-            <p>No temples found yet.</p>
-            <p className="te-empty-sub">
-              Allow location access or search a city above.
-            </p>
+            <p>{ui("ui_no_temples_found_yet")}</p>
+            <p className="te-empty-sub">{ui("ui_allow_location_access_or_search_a_city_above")}</p>
           </div>
         ) : null}
 

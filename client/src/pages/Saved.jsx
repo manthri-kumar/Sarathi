@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import Navbar from "../components/Navbar/Navbar";
 import Sidebar from "../components/Sidebar/Sidebar";
 import { API_URL } from "../config";
 import "../pages/saved.css";
 
 const Saved = () => {
+  const { t } = useTranslation();
   const [savedTrips, setSavedTrips] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -74,13 +76,11 @@ const Saved = () => {
           {/* HEADER */}
           <div className="saved-header">
             <h1>
-              Saved Trips 
+              {t("ui_saved_trips")}
             </h1>
 
             <p>
-              Your favourite
-              journeys saved
-              for later
+              {t("ui_saved_trips_description")}
             </p>
           </div>
 
@@ -88,13 +88,11 @@ const Saved = () => {
           {savedTrips.length === 0 ? (
             <div className="empty-state">
               <h2>
-                No Saved Trips
+                {t("ui_no_saved_trips")}
               </h2>
 
               <p>
-                Save trips from
-                My Trips or
-                Itinerary page
+                {t("ui_saved_trips_hint")}
               </p>
             </div>
           ) : (

@@ -19,7 +19,7 @@ import { useExploreSearchContext } from "../../pages/ExploreSearchContext";
 import { useNotifications } from "../../hooks/useNotifications";
 
 const Navbar = ({ toggleSidebar }) => {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -156,7 +156,7 @@ const Navbar = ({ toggleSidebar }) => {
             value={searchValue}
             onChange={onSearchChange}
             onKeyDown={onSearchKeyDown}
-            placeholder={onExplore ? "Search city..." : "Search Features..."}
+            placeholder={t(onExplore ? "ui_search_city" : "ui_search_features")}
           />
 
           {onExplore
@@ -265,7 +265,7 @@ const Navbar = ({ toggleSidebar }) => {
                 setShowNotificationDropdown(!showNotificationDropdown)
               }
               title="Notifications"
-              aria-label="Open Notifications"
+              aria-label={t("ui_open_notifications")}
               aria-expanded={showNotificationDropdown}
             >
               <Bell size={18} />
@@ -455,7 +455,7 @@ const Navbar = ({ toggleSidebar }) => {
                 setShowNotificationDropdown(!showNotificationDropdown)
               }
               title="Notifications"
-              aria-label="Open Notifications"
+              aria-label={t("ui_open_notifications")}
               aria-expanded={showNotificationDropdown}
             >
               <Bell size={18} />
@@ -535,7 +535,7 @@ const Navbar = ({ toggleSidebar }) => {
           value={searchValue}
           onChange={onSearchChange}
           onKeyDown={onSearchKeyDown}
-          placeholder={onExplore ? "Search city..." : "Search Features..."}
+          placeholder={t(onExplore ? "ui_search_city" : "ui_search_features")}
         />
 
         {onExplore

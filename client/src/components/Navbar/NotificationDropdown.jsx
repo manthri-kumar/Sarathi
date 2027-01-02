@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { X, Search, Settings, Check } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -11,6 +12,7 @@ const categories = [
 ];
 
 const NotificationDropdown = ({ isOpen, onClose }) => {
+  const { t: ui } = useUiTranslation();
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
   const mouseDownInsideRef = useRef(false);
@@ -145,7 +147,7 @@ const NotificationDropdown = ({ isOpen, onClose }) => {
       {/* Header */}
       <div className="notification-header">
         <div className="notification-header-content">
-          <h3 className="notification-title">Notifications</h3>
+          <h3 className="notification-title">{ui("ui_notifications")}</h3>
           <span className="notification-badge">{unreadCount}</span>
         </div>
         <button
@@ -155,7 +157,7 @@ const NotificationDropdown = ({ isOpen, onClose }) => {
             onClose();
           }}
           aria-label="Close notifications"
-          title="Close"
+          title={ui("ui_close")}
         >
           <X size={18} />
         </button>
@@ -166,7 +168,7 @@ const NotificationDropdown = ({ isOpen, onClose }) => {
         <Search size={16} className="search-icon" />
         <input
           type="text"
-          placeholder="Search notifications..."
+          placeholder={ui("ui_search_notifications")}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="search-input"

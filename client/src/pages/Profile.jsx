@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import React, { useEffect, useState, useCallback } from "react";
 import axios from "axios";
 import Sidebar from "../components/Sidebar/Sidebar";
@@ -7,6 +8,7 @@ import { API_URL } from "../config";
 import { getProfileCounts } from "../services/profileCounts";
 
 const Profile = () => {
+  const { t: ui } = useUiTranslation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [profileError, setProfileError] = useState("");
@@ -133,7 +135,7 @@ useEffect(() => {
                   {user.email}
                 </p>
 
-                <span className="badge">Your account</span>
+                <span className="badge">{ui("ui_your_account")}</span>
               </div>
 
             </div>
@@ -156,14 +158,14 @@ useEffect(() => {
               <h2>
                 {tripCount}
               </h2>
-              <p>Total Trips</p>
+              <p>{ui("ui_total_trips")}</p>
             </div>
 
             <div className="glass-card">
               <h2>
                 {savedCount}
               </h2>
-              <p>Saved Places</p>
+              <p>{ui("ui_saved_places")}</p>
             </div>
 
           </div>
@@ -176,9 +178,7 @@ useEffect(() => {
 
               <div className="box-head">
 
-                <h3>
-                  Personal Details
-                </h3>
+                <h3>{ui("ui_personal_details")}</h3>
 
                 {!editing ? (
                   <button
@@ -188,16 +188,14 @@ useEffect(() => {
                         true
                       )
                     }
-                  >
-                    Edit
-                  </button>
+                  >{ui("ui_edit")}</button>
                 ) : (
                   <button
                     className="mini-btn save-mini"
                     onClick={saveProfile}
                     disabled={saving}
                   >
-                    {saving ? "Saving…" : "Save"}
+                    {saving ? "Saving…" : ui("ui_save")}
                   </button>
                 )}
 
@@ -207,7 +205,7 @@ useEffect(() => {
                 <div className="details-list">
 
                   <div>
-                    <span>Name</span>
+                    <span>{ui("ui_name")}</span>
                     <strong>
                       {
                         user.username
@@ -216,7 +214,7 @@ useEffect(() => {
                   </div>
 
                   <div>
-                    <span>Email</span>
+                    <span>{ui("ui_email")}</span>
                     <strong>
                       {user.email}
                     </strong>
@@ -261,9 +259,7 @@ useEffect(() => {
             <div className="profile-box">
 
               <div className="box-head">
-                <h3>
-                  Account Activity
-                </h3>
+                <h3>{ui("ui_account_activity")}</h3>
               </div>
 
               <div className="activity-list">

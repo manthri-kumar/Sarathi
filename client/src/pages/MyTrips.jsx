@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import React, { useEffect, useState, useCallback } from "react";
 import axios from "axios";
 import Navbar from "../components/Navbar/Navbar";
@@ -9,6 +10,7 @@ import PrivateJourney, { TravelPassport } from "../components/PrivateJourney";
 const enabled = process.env.REACT_APP_PRIVATE_JOURNEYS === "true";
 
 const MyTrips = () => {
+  const { t: ui } = useUiTranslation();
   const [journal,setJournal] = useState(null);
   const [version,setVersion] = useState(0);
   const [trips, setTrips] = useState([]);
@@ -179,7 +181,7 @@ const MyTrips = () => {
         <div className="mytrips-wrapper">
 
           <div className="mytrips-header">
-            <h1>My Trips </h1>
+            <h1>{ui("ui_my_trips")}</h1>
             <p>
               Manage and revisit your saved journeys
             </p>
@@ -193,19 +195,17 @@ const MyTrips = () => {
             </div>
           ) : error ? (
             <div className="empty-state">
-              <h2>Unable to Load Trips</h2>
+              <h2>{ui("ui_unable_to_load_trips")}</h2>
               <p>{error}</p>
               <button
                 className="edit-btn"
                 style={{ marginTop: "16px", display: "inline-flex", width: "auto", padding: "12px 28px" }}
                 onClick={fetchTrips}
-              >
-                Retry
-              </button>
+              >{ui("ui_retry")}</button>
             </div>
           ) : !Array.isArray(trips) || trips.length === 0 ? (
             <div className="empty-state">
-              <h2>No Trips Yet</h2>
+              <h2>{ui("ui_no_trips_yet")}</h2>
             </div>
           ) : (
             <div className="trips-grid">
@@ -280,9 +280,7 @@ const MyTrips = () => {
                         onClick={() =>
                           setEditingTrip(trip)
                         }
-                      >
-                        Edit
-                      </button>
+                      >{ui("ui_edit")}</button>
 
                       <button
                         className="delete-btn"
@@ -291,9 +289,7 @@ const MyTrips = () => {
                             trip._id
                           )
                         }
-                      >
-                        Delete
-                      </button>
+                      >{ui("ui_delete")}</button>
 
                       <button
                         className="save-btn"
@@ -302,9 +298,7 @@ const MyTrips = () => {
                             trip
                           )
                         }
-                      >
-                        Save
-                      </button>
+                      >{ui("ui_save")}</button>
 
                       <a
                         href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -335,15 +329,15 @@ const MyTrips = () => {
                 aria-labelledby="edit-trip-title"
               >
 
-                <h2 id="edit-trip-title">Edit Trip</h2>
+                <h2 id="edit-trip-title">{ui("ui_edit_trip")}</h2>
 
-                <label htmlFor="edit-trip-name">Trip name</label>
+                <label htmlFor="edit-trip-name">{ui("ui_trip_name")}</label>
                 <input id="edit-trip-name" value={editingTrip.name || ""} onChange={(e) => setEditingTrip({ ...editingTrip, name: e.target.value })} />
 
-                <label htmlFor="edit-trip-destination">Destination</label>
+                <label htmlFor="edit-trip-destination">{ui("ui_destination")}</label>
                 <input id="edit-trip-destination" value={editingTrip.destination || ""} onChange={(e) => setEditingTrip({ ...editingTrip, destination: e.target.value })} />
 
-                <label htmlFor="edit-trip-date">Date</label>
+                <label htmlFor="edit-trip-date">{ui("ui_date")}</label>
                 <input
                   id="edit-trip-date"
                   type="date"
@@ -359,7 +353,7 @@ const MyTrips = () => {
                   }
                 />
 
-                <label htmlFor="edit-trip-time">Time</label>
+                <label htmlFor="edit-trip-time">{ui("ui_time")}</label>
                 <input
                   id="edit-trip-time"
                   type="time"
@@ -375,7 +369,7 @@ const MyTrips = () => {
                   }
                 />
 
-                <label htmlFor="edit-trip-budget">Budget (₹)</label>
+                <label htmlFor="edit-trip-budget">{ui("ui_budget")}</label>
                 <input
                   id="edit-trip-budget"
                   type="number"
@@ -393,10 +387,10 @@ const MyTrips = () => {
                   }
                 />
 
-                <label htmlFor="edit-trip-notes">Notes</label>
+                <label htmlFor="edit-trip-notes">{ui("ui_notes")}</label>
                 <textarea
                   id="edit-trip-notes"
-                  placeholder="Notes"
+                  placeholder={ui("ui_notes")}
                   value={
                     editingTrip.note || ""
                   }
@@ -413,17 +407,13 @@ const MyTrips = () => {
 
                   <button
                     onClick={saveEdit}
-                  >
-                    Save
-                  </button>
+                  >{ui("ui_save")}</button>
 
                   <button
                     onClick={() =>
                       setEditingTrip(null)
                     }
-                  >
-                    Cancel
-                  </button>
+                  >{ui("ui_cancel")}</button>
 
                 </div>
 

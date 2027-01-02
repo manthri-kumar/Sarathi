@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import { useState } from "react";
 import "./DayPlanner.css";
 import QuoteBreakdown from "../components/ChatPanel/QuoteBreakdown";
@@ -7,6 +8,7 @@ import { API_URL } from "../config";
 import { useLocationContext } from "../context/LocationContext";
 
 export default function DayPlanner() {
+  const { t: ui } = useUiTranslation();
   const {gps,manualCity,requestGps} = useLocationContext();
 
   const [loading, setLoading] = useState(false);
@@ -71,10 +73,10 @@ export default function DayPlanner() {
 
           <div className="day-form-card">
 
-            <label>Current city for price checks<input className="day-input" name="city" value={details.city} onChange={change} /></label>
-            <label>Visit date<input className="day-input" name="date" type="date" value={details.date} onChange={change}/></label>
-            <label>Travellers<input className="day-input" name="travellers" type="number" min="1" max="50" value={details.travellers} onChange={change}/></label>
-            <label>Local travel<select className="day-input" name="transport" value={details.transport} onChange={change}>
+            <label>{ui("ui_current_city_for_price_checks")}<input className="day-input" name="city" value={details.city} onChange={change} /></label>
+            <label>{ui("ui_visit_date")}<input className="day-input" name="date" type="date" value={details.date} onChange={change}/></label>
+            <label>{ui("ui_travellers")}<input className="day-input" name="travellers" type="number" min="1" max="50" value={details.travellers} onChange={change}/></label>
+            <label>{ui("ui_local_travel")}<select className="day-input" name="transport" value={details.transport} onChange={change}>
               <option value="walking">Walk</option><option value="car">Car</option><option value="bus">Bus</option>
             </select></label>
             <label htmlFor="day-interest">
@@ -102,9 +104,7 @@ export default function DayPlanner() {
                 Food
               </option>
 
-              <option value="history">
-                History
-              </option>
+              <option value="history">{ui("ui_history")}</option>
 
               <option value="shopping">
                 Shopping

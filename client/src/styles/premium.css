@@ -1,0 +1,161 @@
+:root {
+  --ui-bg: #070c17;
+  --ui-surface: #101926;
+  --ui-raised: #15241f;
+  --ui-text: #f1f5f7;
+  --ui-muted: #adbec8;
+  --ui-line: #2b3b45;
+  --ui-accent: #58e29b;
+  --ui-ink: #092218;
+  --ui-radius: 16px;
+  --ui-gap: clamp(12px, 1.65vw, 24px);
+  --ui-pad: clamp(14px, 2vw, 30px);
+}
+
+#root :is(.dashboard, .itin-layout, .te-page-layout, .tdp-layout) {
+  color-scheme: dark;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+
+#root .dashboard .main-content {
+  min-width: 0;
+  padding-inline: var(--ui-pad);
+  background: transparent;
+}
+
+#root .sidebar { background: linear-gradient(155deg, #10271e, #0b131d 62%); border-color: var(--ui-line); }
+#root .sidebar .menu li { border-radius: 10px; }
+#root .sidebar .menu li.active { color: var(--ui-ink); background: var(--ui-accent); box-shadow: none; }
+#root .sidebar .menu li:not(.active) { color: var(--ui-muted); }
+#root .sidebar .menu li:hover:not(.active) { background: var(--ui-raised); color: var(--ui-text); }
+#root .dashboard .main-content > :is(.greeting, .qa-grid, .hero, .rp-section) { margin-block: 0 var(--ui-gap); }
+#root .dashboard .greeting h2 { font-size: clamp(1.5rem, 2.3vw, 2.1rem); letter-spacing: -.035em; }
+#root .dashboard .greeting p { margin-top: .25rem; color: var(--ui-muted); }
+#root .dashboard .qa-grid { gap: clamp(8px, 1.4vw, 18px); }
+#root .qa-grid .qa-card { min-height: 108px; padding: clamp(12px, 1.4vw, 18px); border-radius: var(--ui-radius); border-color: var(--ui-line); background: linear-gradient(145deg, var(--ui-raised), var(--ui-surface) 85%); box-shadow: none; }
+#root .qa-grid .qa-card .qa-title { font-size: clamp(.875rem, 1.3vw, 1.1rem); }
+#root .qa-grid .qa-card .qa-chip { color: var(--ui-accent); background: #163027; border-color: transparent; }
+#root .dashboard .hero { min-height: clamp(235px, 24vw, 360px); height: auto; border-radius: var(--ui-radius); }
+#root .hero .hero-cta { box-shadow: none; background: var(--ui-accent); color: var(--ui-ink); }
+#root .hero .hero-accent { color: var(--ui-accent); }
+#root .hero .hero-badge { display: none; }
+#root .dashboard .rp-card { border-radius: var(--ui-radius); }
+#root .dashboard-city :is(input, button) { min-height: 44px; border: 1px solid var(--ui-line); border-radius: 10px; }
+#root .dashboard-city button { padding: 8px 16px; background: var(--ui-accent); color: var(--ui-ink); font-weight: 650; }
+#root .dashboard-city button:disabled { color: var(--ui-muted); background: var(--ui-surface); }
+
+#root :is(.trip-header, .day-header, .mytrips-header, .saved-header) { margin-block: 8px var(--ui-gap); }
+#root :is(.trip-header h1, .day-header h1, .itin-title, .te-hero-heading h1, .mytrips-header h1, .saved-header h1) {
+  color: var(--ui-text);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  font-size: clamp(1.65rem, 3vw, 2.65rem);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+#root :is(.trip-header p, .day-header p, .itin-subtitle, .te-hero-heading p, .saved-header p, .mytrips-header p) {
+  color: var(--ui-muted);
+  line-height: 1.6;
+}
+#root :is(.trip-form-card, .day-form-card, .budget-card, .trip-itinerary-card, .trip-summary-card, .day-card, .itin-day,
+  .places-panel, .plan-panel, .trip-card, .saved-card, .profile-box, .profile-page .hero-card, .profile-page .glass-card,
+  .te-hero, .te-card, .tdp-error, .explore-empty, .city-picks) {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  box-shadow: none;
+  color: var(--ui-text);
+}
+#root :is(.trip-form-card, .day-form-card, .budget-card, .trip-itinerary-card, .profile-box) { padding: var(--ui-pad); }
+#root .day-form-card { display: grid; gap: 12px var(--ui-gap); }
+#root .day-form-card > label { display: grid; gap: 6px; }
+#root .day-form-card > .generate-btn { grid-column: 1 / -1; margin-top: 4px; }
+#root :is(.trip-input, .day-input, .te-search-input, .journey-settings input:not([type=checkbox]), .journey-settings select, .edit-form input) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  color: var(--ui-text);
+  border-color: var(--ui-line);
+  background: #0b1320;
+  border-radius: 10px;
+}
+#root :is(.trip-page, .day-page, .itin-layout, .profile-page) label { color: var(--ui-muted); }
+#root :is(.generate-btn, .day-generate-btn, .te-search-btn, .te-ai-btn, .tdp-error button, .profile-page .mini-btn) {
+  min-height: 42px;
+  border-radius: 10px;
+  background: var(--ui-accent);
+  color: var(--ui-ink);
+  box-shadow: none;
+}
+#root :is(.generate-btn, .day-generate-btn, .te-search-btn, .te-ai-btn, .tdp-error button, .profile-page .mini-btn):disabled {
+  background: var(--ui-raised);
+  color: var(--ui-muted);
+}
+#root .trip-page .budget-choice { background: var(--ui-raised); border-color: var(--ui-line); border-radius: 12px; }
+#root .itin-slot { border-left-color: var(--ui-accent); }
+#root .profile-page .hero-card { padding: var(--ui-pad); background: linear-gradient(130deg, var(--ui-raised), var(--ui-surface)); }
+#root .profile-page .stats-grid { gap: var(--ui-gap); }
+#root .profile-page .glass-card { padding: var(--ui-pad); }
+#root .profile-page .avatar-ring { background: var(--ui-accent); }
+#root .profile-page .details-list { overflow-wrap: anywhere; }
+#root :is(.saved-wrapper, .mytrips-wrapper) .empty-state {
+  padding: clamp(24px, 5vw, 64px);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  color: var(--ui-text);
+}
+
+#root .te-hero::before { display: none; }
+#root .te-search-form, #root .te-search-wrap { min-width: 0; }
+#root .te-search-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; height: auto; padding: 6px; overflow: visible; border-color: var(--ui-line); }
+#root .te-search-input { width: 100%; height: auto; padding-inline: 8px; }
+#root .te-search-btn { margin: 0; padding-inline: clamp(8px, 2vw, 20px); max-width: 100%; white-space: normal; }
+#root .tdp-main { min-width: 0; }
+#root .tdp-main :is(p, li) { line-height: 1.65; }
+#root .notification-dropdown { background: var(--ui-surface); border-color: var(--ui-line); border-radius: var(--ui-radius); }
+#root .notification-card { background: var(--ui-bg); border-color: var(--ui-line); box-shadow: none; }
+#root .notification-card.unread { background: var(--ui-raised); }
+#root .notification-msg { color: var(--ui-muted); }
+
+#root .chat-panel { background: var(--ui-bg); color: var(--ui-text); border-color: var(--ui-line); }
+#root .chat-panel :is(.chat-header, .chat-history-panel, .chat-footer) { background: var(--ui-surface); border-color: var(--ui-line); }
+#root .chat-panel .chat-body { background: var(--ui-bg); }
+#root .chat-panel .chat-bubble { font-size: .95rem; line-height: 1.65; overflow-wrap: anywhere; }
+#root .chat-panel .chat-row.bot .chat-bubble { background: transparent; border-color: transparent; box-shadow: none; color: var(--ui-text); padding-inline: 4px; }
+#root .chat-panel .chat-row.user .chat-bubble { background: var(--ui-raised); color: var(--ui-text); border: 1px solid var(--ui-line); }
+#root .chat-panel .chat-input-field { color: var(--ui-text); background: var(--ui-bg); border-color: var(--ui-line); }
+#root .chat-panel .chat-send-btn { background: var(--ui-accent); color: var(--ui-ink); }
+#root .chat-panel .chat-send-btn:disabled { background: var(--ui-raised); color: var(--ui-muted); }
+#root .chat-panel :is(.chat-card, .chat-sources) { border-color: var(--ui-line); background: var(--ui-surface); }
+#root .chat-panel .chat-sources a { color: var(--ui-accent); }
+#root .chat-panel table { display: block; max-width: 100%; overflow-x: auto; }
+
+@media (min-width: 1100px) {
+  #root .trip-page .trip-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ui-gap); }
+}
+
+@media (min-width: 1000px) and (max-width: 1500px) {
+  #root .chat-open .qa-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #root .chat-open .qa-grid .qa-header-row { flex-wrap: wrap; align-items: flex-start; }
+}
+
+@media (min-width: 900px) {
+  #root .day-form-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #root .day-form-card > [for="day-interest"], #root .day-form-card > #day-interest { grid-column: 1 / -1; }
+}
+
+@media (max-width: 540px) {
+  #root .qa-grid .qa-card { min-height: 108px; }
+  #root .qa-grid .qa-card .qa-header-row { flex-direction: row; gap: 7px; }
+  #root .qa-grid .qa-card .qa-title { line-height: 1.25; }
+  #root .te-search-wrap { grid-template-columns: minmax(0, 1fr); }
+  #root .te-search-icon { display: none; }
+  #root .te-search-btn { width: 100%; }
+  #root .chat-panel .chat-bubble { font-size: .9rem; }
+}
+
+@media (max-width: 360px) {
+  #root .qa-grid .qa-card .qa-header-row { flex-direction: column; align-items: flex-start; }
+}

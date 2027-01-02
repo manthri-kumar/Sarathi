@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import React, { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -47,6 +48,7 @@ export default function TempleDetailsPage() {
 }
 
 function TempleDetailsPageInner() {
+  const { t: ui } = useUiTranslation();
   const { placeId } = useParams();
   const navigate    = useNavigate();
 
@@ -218,11 +220,11 @@ function TempleDetailsPageInner() {
                 key={tab.id}
                 className={`tdp-tab ${activeTab === tab.id ? "active" : ""}`}
                 onClick={() => handleTabChange(tab.id)}
-                aria-label={tab.label}
+                aria-label={ui("ui_" + tab.label.toLowerCase().replace(/ /g, "_"))}
                 aria-pressed={activeTab === tab.id}
               >
                 <span className="tdp-tab-icon">{tab.icon}</span>
-                <span className="tdp-tab-label">{tab.label}</span>
+                <span className="tdp-tab-label">{ui("ui_" + tab.label.toLowerCase().replace(/ /g, "_"))}</span>
               </button>
             ))}
           </div>

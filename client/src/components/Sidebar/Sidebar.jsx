@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import React from "react";
 import "./Sidebar.css";
 import {
@@ -27,6 +28,7 @@ const GopuramIcon = ({ size = 18, color = "currentColor" }) => (
 );
 
 const Sidebar = ({ isOpen }) => {
+  const { t: ui } = useUiTranslation();
   const navigate  = useNavigate();
   const location  = useLocation();
   const { t }     = useTranslation();
@@ -90,7 +92,7 @@ const Sidebar = ({ isOpen }) => {
       <div>
         <div className="logo-section">
           <h2>Sarathi</h2>
-          <p>Your Journey, Our Guidance</p>
+          <p>{ui("ui_your_journey_our_guidance")}</p>
         </div>
 
         <ul className="menu">

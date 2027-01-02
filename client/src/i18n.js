@@ -1,6 +1,11 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
+import { uiMessages } from "./uiMessages";
+
+i18n.on("languageChanged", (language) => {
+  document.documentElement.lang = language;
+});
 
 i18n
   .use(LanguageDetector)
@@ -10,6 +15,7 @@ i18n
 
       en: {
   translation: {
+    ...uiMessages("en"),
     hello: "Hello",
     youAreIn: "You're in",
     detectingLocation: "Detecting your location...",
@@ -116,6 +122,7 @@ loading: "Loading..."
 
     te: {
   translation: {
+    ...uiMessages("te"),
     hello: "హలో",
     youAreIn: "మీరు ఉన్న ప్రదేశం",
     detectingLocation: "మీ స్థానం గుర్తిస్తోంది...",
@@ -230,6 +237,7 @@ bestHotels:
 
       hi: {
   translation: {
+    ...uiMessages("hi"),
     hello: "नमस्ते",
     youAreIn: "आप यहाँ हैं",
     detectingLocation: "आपकी लोकेशन पता की जा रही है...",
@@ -346,6 +354,7 @@ bestHotels:
     },
 
     fallbackLng: "en",
+    supportedLngs: ["en", "te", "hi"],
 
     interpolation: {
       escapeValue: false

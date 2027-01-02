@@ -1,3 +1,4 @@
+import { useTranslation as useUiTranslation } from "react-i18next";
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "../components/Navbar/Navbar";
@@ -58,6 +59,7 @@ const CATEGORIES = [
    PLACE DETAILS MODAL
 ════════════════════════════════════════════════════════════════ */
 function PlaceDetailsModal({ place, onClose, onAdd, alreadyAdded }) {
+  const { t: ui } = useUiTranslation();
   const [detail, setDetail]   = useState(null);
   const [loading, setLoading] = useState(true);
   const [note, setNote]       = useState("");
@@ -209,7 +211,7 @@ function PlaceDetailsModal({ place, onClose, onAdd, alreadyAdded }) {
 
         {/* footer */}
         <div className="place-modal-footer">
-          <button className="modal-cancel-btn" onClick={onClose}>Cancel</button>
+          <button className="modal-cancel-btn" onClick={onClose}>{ui("ui_cancel")}</button>
           <button
             className="modal-add-btn"
             onClick={handleAdd}
@@ -271,6 +273,7 @@ function MiniMap({ places, city }) {
    MAIN ITINERARY PAGE
 ════════════════════════════════════════════════════════════════ */
 export default function Itinerary() {
+  const { t: ui } = useUiTranslation();
   const navigate     = useNavigate();
 
   const [city,        setCity]        = useState("");
@@ -530,7 +533,7 @@ export default function Itinerary() {
               className="seg-input"
               type="text"
               placeholder="Where to?"
-              aria-label="Destination city"
+              aria-label={ui("ui_destination_city")}
               value={city}
               onChange={(e) => setCity(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -540,7 +543,7 @@ export default function Itinerary() {
           <div className="search-divider" />
 
           <div className="search-segment">
-            <label htmlFor="itinerary-transport">Local transport</label>
+            <label htmlFor="itinerary-transport">{ui("ui_local_transport")}</label>
             <select id="itinerary-transport" value={transportMode} onChange={(e) => setTransportMode(e.target.value)}>
               <option value="car">Car</option><option value="bike">Bike</option><option value="walking">Walking</option>
               <option value="bus">Bus</option><option value="train">Train</option>
@@ -548,14 +551,14 @@ export default function Itinerary() {
           </div>
 
           <div className="search-segment">
-            <label htmlFor="itinerary-pace">Pace</label>
+            <label htmlFor="itinerary-pace">{ui("ui_pace")}</label>
             <select id="itinerary-pace" value={pace} onChange={(e) => setPace(e.target.value)}>
               <option value="standard">Standard</option><option value="relaxed">Relaxed</option>
             </select>
           </div>
 
           <div className="search-segment budget-seg">
-            <label htmlFor="itinerary-budget">Budget (₹)</label>
+            <label htmlFor="itinerary-budget">{ui("ui_budget")}</label>
             <input id="itinerary-budget" type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} />
           </div>
 
@@ -568,7 +571,7 @@ export default function Itinerary() {
               <input
                 type="date"
                 className="date-input"
-                aria-label="Trip start date"
+                aria-label={ui("ui_trip_start_date")}
                 value={startDate}
                 min={new Date().toISOString().split("T")[0]}
                 onChange={(e) => {
@@ -580,7 +583,7 @@ export default function Itinerary() {
               <input
                 type="date"
                 className="date-input"
-                aria-label="Trip end date"
+                aria-label={ui("ui_trip_end_date")}
                 value={endDate}
                 min={startDate || new Date().toISOString().split("T")[0]}
                 onChange={(e) => setEndDate(e.target.value)}
@@ -594,7 +597,7 @@ export default function Itinerary() {
           <div className="search-divider" />
 
           {/* travellers */}
-          <div className="search-segment traveller-seg" role="button" tabIndex={0} aria-label="Travellers" aria-expanded={travellerOpen} onClick={() => setTravellerOpen((o) => !o)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setTravellerOpen((open) => !open); } }}>
+          <div className="search-segment traveller-seg" role="button" tabIndex={0} aria-label={ui("ui_travellers")} aria-expanded={travellerOpen} onClick={() => setTravellerOpen((o) => !o)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setTravellerOpen((open) => !open); } }}>
             <span className="seg-icon">👤</span>
             <span className="traveller-label">{travellers} Traveller{travellers !== 1 ? "s" : ""}</span>
             <span className="chevron">▾</span>
@@ -659,7 +662,7 @@ export default function Itinerary() {
             <div className="panel-heading">
               <span className="panel-icon">📖</span>
               <div>
-                <h2>Suggested Places</h2>
+                <h2>{ui("ui_suggested_places")}</h2>
                 <p>Handpicked top destinations for you</p>
               </div>
             </div>
@@ -776,7 +779,7 @@ export default function Itinerary() {
                 <div className="plan-header-left">
                   <span className="plan-icon">📋</span>
                   <div>
-                    <h3>Your Plan</h3>
+                    <h3>{ui("ui_your_plan")}</h3>
                     {planCount > 0 && (
                       <p className="plan-meta">
                         {duration ? `${duration.nights} Nights, ${duration.days} Days · ` : ""}
@@ -794,19 +797,19 @@ export default function Itinerary() {
 
               <details className="journey-settings">
                 <summary>Journey, stay and accessibility</summary>
-                <label>Starting city<input name="origin" value={settings.origin} onChange={updateSetting}/></label>
+                <label>{ui("ui_starting_city")}<input name="origin" value={settings.origin} onChange={updateSetting}/></label>
                 <label><input type="checkbox" name="roundTrip" checked={settings.roundTrip} onChange={updateSetting}/> Return journey</label>
                 {settings.origin && <>
                   <label>Outbound allowance in minutes<input type="number" min="1" name="outboundMinutes" value={settings.outboundMinutes} onChange={updateSetting}/></label>
                   {settings.roundTrip && <label>Return allowance in minutes<input type="number" min="1" name="returnMinutes" value={settings.returnMinutes} onChange={updateSetting}/></label>}
                 </>}
-                <label>Accommodation<select name="hotelType" value={settings.hotelType} onChange={updateSetting}>
+                <label>{ui("ui_accommodation")}<select name="hotelType" value={settings.hotelType} onChange={updateSetting}>
                   <option value="none">No hotel</option><option value="budget">Budget</option><option value="standard">Standard</option><option value="luxury">Luxury</option>
                 </select></label>
                 {settings.hotelType!=="none" && <>
-                  <label>Rooms<input type="number" min="1" max={travellers} name="rooms" value={settings.rooms} onChange={updateSetting}/></label>
-                  <label>Check-in<input type="time" name="checkIn" value={settings.checkIn} onChange={updateSetting}/></label>
-                  <label>Check-out<input type="time" name="checkOut" value={settings.checkOut} onChange={updateSetting}/></label>
+                  <label>{ui("ui_rooms")}<input type="number" min="1" max={travellers} name="rooms" value={settings.rooms} onChange={updateSetting}/></label>
+                  <label>{ui("ui_check_in")}<input type="time" name="checkIn" value={settings.checkIn} onChange={updateSetting}/></label>
+                  <label>{ui("ui_check_out")}<input type="time" name="checkOut" value={settings.checkOut} onChange={updateSetting}/></label>
                 </>}
                 <label><input type="checkbox" name="wheelchair" checked={settings.wheelchair} onChange={updateSetting}/> Require confirmed wheelchair access</label>
                 <label><input type="checkbox" name="fixedOrder" checked={settings.fixedOrder} onChange={updateSetting}/> Prefer my stop order</label>
@@ -820,7 +823,7 @@ export default function Itinerary() {
                       <span>⏱</span>
                       <div>
                         <div className="chip-label">Trip Duration</div>
-                        <div className="chip-val">{duration.nights} Nights, {duration.days} Days</div>
+                        <div className="chip-val">{duration.nights} Nights, {duration.days}{ui("ui_days")}</div>
                       </div>
                     </div>
                   )}
