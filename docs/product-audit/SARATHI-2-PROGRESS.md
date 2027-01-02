@@ -24,6 +24,14 @@ Profile keeps the verified Google Avatar component in the overview and navigatio
 
 Milestone verification: focused frontend 24/24, full frontend 45/45, backend 164/164, production build compiled, and the authenticated loopback browser harness passed 144 responsive checks at 320, 375, 390, 768, 1024, 1280, 1440 and 1920 px with no page errors or overflow. The browser run uses disposable local accounts and provider fixtures; it does not prove live Google OAuth, live Places quota, booking inventory or factual accuracy. Public launch remains **NO-GO** until those release gates are independently verified.
 
+## Explore card correction
+
+The previous Explore pass incorrectly reused the full-image dashboard `PhotoCards` layout. Explore now renders a dedicated `ExplorePlaceCard`: a 2:1 landscape image, compact category badge, separate `#111b29` information panel, two-line title clamp, locality/distance line, rating/review row, single-line Explore action and bookmark control. Missing images use a neutral placeholder; photo attribution remains available through provider-backed details/credits. Dashboard Recommended Places and Places in India continue using their existing components.
+
+Default attraction classification now rejects junctions, road/infrastructure labels, travel agencies, shopping establishments, education facilities and water-fountain false positives in addition to the existing provider-type checks. Regression cases cover Autonagar Junction, Gayathri Vidya Parishad and NTR Water Fountain. No result is fabricated to fill the grid.
+
+Correction evidence: focused classification 4/4 and frontend 16/16 passed; full frontend 45/45 and backend 164/164 passed; production build compiled; authenticated disposable browser QA passed 144 responsive checks with no console or overflow errors. The browser artifact was built with a same-origin API override solely for local fixture verification. Live provider inventory and screenshot evidence from production remain external limitations.
+
 ## Recommended Places remount regression fix
 
 The production dashboard showed a retry gate after location detection because `RecommendedPlaces` timestamped a request before it completed and rejected every remount for five minutes. This affected React Strict Mode, returning from Explore, and ordinary dashboard navigation. The flow now shares in-flight requests, keeps a per-account in-memory cache for five minutes, reuses valid cards on remount, refreshes stale results in the background, retries transient 429/5xx responses with bounded backoff, and keeps prior cards visible during refresh. The normal path no longer displays “already requested” or requires a manual retry. Provider errors still render a compact recovery state and no places are fabricated.

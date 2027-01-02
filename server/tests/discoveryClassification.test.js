@@ -39,7 +39,7 @@ test("widely reviewed landmarks can outrank small temples in general discovery",
 });
 
 test("generic attraction tags do not override commercial names, category mismatch or invalid coordinates",()=>{
-  for(const name of ["Beach Tours & Travels","Taxi Office","Market Road Junction","Temple Car Rentals"]) {
+  for(const name of ["Beach Tours & Travels","Taxi Office","Market Road Junction","Temple Car Rentals","Autonagar Junction","Gayathri Vidya Parishad","NTR Water Fountain"]) {
     assert.equal(classifyPlace(place(name,["tourist_attraction"])),null);
   }
   assert.equal(classifyPlace(place("Museum",["tourist_attraction"]),"beach"),null);

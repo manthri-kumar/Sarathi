@@ -41,7 +41,7 @@ function distanceKm(origin, location) {
 function classifyPlace(place, category = "", origin = null, maxDistanceKm = 50) {
   if (typeof place?.name !== "string" || !Array.isArray(place.types)) return null;
   const types = new Set(place.types);
-  if (/\b(?:tours?\s*(?:and|&|n)?\s*travels?|travels?\s*(?:and|&)\s*tours?|travel (?:agent|agency|office|bureau)|taxi (?:service|stand|office)|cab service|bus stop|road junction|tour operator|ticket office|car rentals?)\b/i.test(place.name)) return null;
+  if (/\b(?:tours?\s*(?:and|&|n)?\s*travels?|travels?\s*(?:and|&)\s*tours?|travel (?:agent|agency|office|bureau)|taxi (?:service|stand|office)|cab service|bus stop|road junction|\bjunction\b|tour operator|ticket office|car rentals?|shopping (?:centre|center|complex|mall)|\b(?:school|college|university|parishad)\b|water fountain)\b/i.test(place.name)) return null;
   const indicators = {
     beach:/beach|seashore|coast|समुद्र तट|బీచ్/i, mountains:/hills?|mount|peak|ghat|valley|summit|view ?point/i,
     adventure:/trek|trail|rafting|adventure|zipline|climb|scuba|kayak/i, nature:/park|sanctuary|falls|beach|river|garden|lake|reserve|forest/i,

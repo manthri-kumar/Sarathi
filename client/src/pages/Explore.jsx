@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
-import PhotoCards from "../components/PlacesSection/PhotoCards";
+import ExplorePlaceCard from "../components/PlacesSection/ExplorePlaceCard";
 import { regionalFood } from "../components/PlacesSection/regionalFood";
 import { useExploreSearchContext } from "./ExploreSearchContext";
 import { useLocationContext } from "../context/LocationContext";
@@ -125,7 +125,7 @@ export default function Explore() {
             <button className="places-india-toggle" type="button" onClick={() => setRetry(value => value + 1)}>{t("ui_retry")}</button>
           </div> : isUnsupported ? <p role="status" className="inline-notice">{t("discoveryHiddenUnavailable")}</p> : <>
             {!isFood && places.length > 0 && <div className="explore-results-meta"><p className="explore-provider">Google Maps · {places.length} verified places</p><label>{t("sortPlaces")} <select value={sort} onChange={event => setSort(event.target.value)}><option value="recommended">{t("sortRecommended")}</option><option value="nearest">{t("sortNearest")}</option><option value="highest">{t("sortHighest")}</option><option value="reviewed">{t("sortReviewed")}</option></select></label></div>}
-            {places.length ? <PhotoCards key={activeTab + ":" + (searchKey || city)} places={shownPlaces} kind={activeTab} saveable /> :
+            {places.length ? <div className="explore-place-grid" key={activeTab + ":" + (searchKey || city)}>{shownPlaces.map(place => <ExplorePlaceCard key={place.placeId || place.id} place={place} kind={activeTab} />)}</div> :
               <p role="status" className="inline-notice">{t(isFood ? "discoveryFoodEmpty" : "discoveryEmpty")}</p>}
             {shownPlaces.length < places.length && <button className="explore-load-more" type="button" onClick={() => setVisibleCount(count => count + 12)}>{t("loadMorePlaces")}</button>}
           </>}
