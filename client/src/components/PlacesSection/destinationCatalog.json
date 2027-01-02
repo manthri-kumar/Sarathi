@@ -1,0 +1,233 @@
+[
+  {
+    "id": "taj-mahal",
+    "name": "Taj Mahal",
+    "address": "Agra, Uttar Pradesh",
+    "image": "/destinations/taj-mahal.webp",
+    "source": "https://agra.nic.in/tourist-place/tajmahal/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Taj_Mahal_Of_Agra.jpg",
+    "author": "Rajeev Shah India",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "kashmir",
+    "name": "Kashmir",
+    "address": "Srinagar, Jammu and Kashmir",
+    "image": "/destinations/kashmir.webp",
+    "source": "https://srinagar.nic.in/tourist-place/dal-lake/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Dal_Lake_Srinagar.jpg",
+    "author": "http://Mountaineering.asia",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "araku",
+    "name": "Araku Valley",
+    "address": "Andhra Pradesh",
+    "image": "/destinations/araku.webp",
+    "source": "https://allurisitharamaraju.ap.gov.in/tourism-2/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Araku_valley.jpg",
+    "author": "Vkranthiram",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "kerala",
+    "name": "Kerala Backwaters",
+    "address": "Alappuzha, Kerala",
+    "image": "/destinations/kerala.webp",
+    "source": "https://www.keralatourism.org/destination/alappuzha-beach/60/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:House_Boat,_Alappuzha,_Kerala.jpg",
+    "author": "Shameer Thajudeen",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "hampi",
+    "name": "Hampi",
+    "address": "Karnataka",
+    "image": "/destinations/hampi.webp",
+    "source": "https://whc.unesco.org/en/list/241/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Hampi_stone_chariot.jpg",
+    "author": "Hardeep Asrani from Hyderabad, India",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  {
+    "id": "munnar",
+    "name": "Munnar",
+    "address": "Kerala",
+    "image": "/destinations/munnar.webp",
+    "source": "https://www.keralatourism.org/destination/munnar/202/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Munnar_Tea_slope_2023.jpg",
+    "author": "Aaron Nicholas",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "jaipur",
+    "name": "Jaipur",
+    "address": "Rajasthan",
+    "image": "/destinations/jaipur.webp",
+    "source": "https://whc.unesco.org/en/list/1605/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:HawaMahal_Jaipur.JPG",
+    "author": "Kbsenthilkumar",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "tirupati",
+    "name": "Tirupati",
+    "address": "Andhra Pradesh",
+    "image": "/destinations/tirupati.webp",
+    "source": "https://tirupatibalaji.ap.gov.in/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Tirupati_temple.jpg",
+    "author": "Kajal Dhanotia",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "goa",
+    "name": "Goa",
+    "address": "Palolem, South Goa",
+    "image": "/destinations/goa.webp",
+    "source": "https://goa-tourism.com/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Palolem_beach.jpg",
+    "author": "Satyajit Nayak",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "ladakh",
+    "name": "Ladakh",
+    "address": "Pangong Lake, Ladakh",
+    "image": "/destinations/ladakh.webp",
+    "source": "https://leh.nic.in/tourist-place/pangong-lake/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Pangong_lake,_Ladakh.jpg",
+    "author": "Suriajay88",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "manali",
+    "name": "Manali",
+    "address": "Solang Valley, Himachal Pradesh",
+    "image": "/destinations/manali.webp",
+    "source": "https://himachaltourism.gov.in/destination/manali/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Solang_valley_in_manali.jpg",
+    "author": "TulikaPriyadarshini",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "darjeeling",
+    "name": "Darjeeling",
+    "address": "West Bengal",
+    "image": "/destinations/darjeeling.webp",
+    "source": "https://darjeeling.gov.in/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Darjeeling_Town.jpg",
+    "author": "PP Yoonus",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "kaziranga",
+    "name": "Kaziranga National Park",
+    "address": "Assam",
+    "image": "/destinations/kaziranga.webp",
+    "source": "https://whc.unesco.org/en/list/337/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Indian_rhinoceros,kaziranga_national_park.jpg",
+    "author": "Ashish swaroop",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "meenakshi",
+    "name": "Meenakshi Temple",
+    "address": "Madurai, Tamil Nadu",
+    "image": "/destinations/meenakshi.webp",
+    "source": "https://madurai.nic.in/tourist-place/sri-meenakshi-sundareswarar-temple/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Gopuram_of_the_Meenakshi_Temple_at_Madurai.jpg",
+    "author": "Richard Mortel from Riyadh, Saudi Arabia",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  {
+    "id": "varanasi",
+    "name": "Varanasi",
+    "address": "Uttar Pradesh",
+    "image": "/destinations/varanasi.webp",
+    "source": "https://varanasi.nic.in/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Varanasi_ghat.jpg",
+    "author": "Pushpendra Gautam",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "rameswaram",
+    "name": "Rameswaram",
+    "address": "Tamil Nadu",
+    "image": "/destinations/rameswaram.webp",
+    "source": "https://ramanathapuram.nic.in/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Rameswaram_temple.jpg",
+    "author": "Vinayaraj",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "andaman",
+    "name": "Andaman Islands",
+    "address": "Radhanagar Beach, Swaraj Dweep",
+    "image": "/destinations/andaman.webp",
+    "source": "https://www.andamantourism.gov.in/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Radhanagar_Beach,_Andaman_1.jpg",
+    "author": "Sthakur88",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "visakhapatnam",
+    "name": "Visakhapatnam",
+    "address": "Andhra Pradesh",
+    "image": "/destinations/visakhapatnam.webp",
+    "source": "https://visakhapatnam.ap.gov.in/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Beach_view_at_Tenneti_Park_in_Visakhapatnam.JPG",
+    "author": "Adityamadhav83",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "biryani",
+    "name": "Hyderabadi biryani",
+    "address": "Hyderabad, Telangana",
+    "image": "/destinations/biryani.webp",
+    "source": "https://tourism.telangana.gov.in/page/where-eat",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Hyderabadi_Biryani.jpg",
+    "author": "jennn",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
+  },
+  {
+    "id": "irani-chai",
+    "name": "Irani chai",
+    "address": "Hyderabad, Telangana",
+    "image": "/destinations/irani-chai.webp",
+    "source": "https://hyderabad.telangana.gov.in/culinary-delight/culinary-delight/",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Irani_chai.jpg",
+    "author": "Praneeth kannegolla",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "pesarattu",
+    "name": "Pesarattu",
+    "address": "Andhra cuisine, Visakhapatnam",
+    "image": "/destinations/pesarattu.webp",
+    "source": "https://www.incredibleindia.gov.in/content/incredible-india/en/destinations/andhra-pradesh/visakhapatnam.html",
+    "photoSource": "https://commons.wikimedia.org/wiki/File:Pesarattu_with_ginger_chutney.jpg",
+    "author": "Ashok Kumar P S",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  }
+]

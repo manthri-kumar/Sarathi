@@ -1,17 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../../config";
-import PlacesSection from "./PlacesSection";
+import PhotoCards from "./PhotoCards";
 import ReportIssue from "../ReportIssue";
 import { useTranslation } from "react-i18next";
-
-const guides = [
-  ["Agra","Taj Mahal","https://agra.nic.in/tourist-place/tajmahal/","Heritage"],
-  ["Hampi","Virupaksha Temple","https://vijayanagara.nic.in/en/tourist-place/virupaksha-temple/","Spiritual"],
-  ["Alappuzha","Alappuzha","https://www.keralatourism.org/destination/alappuzha-beach/60/","Coast"],
-  ["Araku Valley","Araku Valley","https://allurisitharamaraju.ap.gov.in/tourism-2/","Hills"],
-  ["Kaziranga","Kaziranga National Park","https://golaghat.assam.gov.in/tourist-place-detail/218","Wildlife"],
-  ["Madurai","Meenakshi Temple","https://madurai.nic.in/tourist-place/sri-meenakshi-sundareswarar-temple/","Heritage"],
-];
 
 export default function DestinationPicks({findNearby,city}) {
   const {t}=useTranslation();
@@ -33,35 +24,25 @@ export default function DestinationPicks({findNearby,city}) {
       if (!response.ok) throw new Error();
       const rows=await response.json();
       if (controller.signal.aborted) return;
-      const ranked=rows.filter(place=>place.reviewCount>0 && place.rating>0)
-        .sort((a,b)=>b.reviewCount-a.reviewCount || b.rating-a.rating).slice(0,4);
-      setPlaces(ranked);
-      if (!ranked.length) setMessage("No reviewed matches. Try a wider category or another city.");
+      setPlaces(rows.slice(0, 4));
+      if (!rows.length) setMessage("discoveryEmpty");
     } catch {
-      if (!controller.signal.aborted) setMessage("City search is unavailable. Try again or open a district guide below.");
+      if (!controller.signal.aborted) setMessage("discoveryFailure");
     } finally {if (!controller.signal.aborted) setLoading(false);}
   };
   return <section className="city-picks">
-    <h2>Discover a city</h2>
+    <h2>{t("discoveryTitle")}</h2>
     <form onSubmit={search} onChange={()=>{pending.current?.abort();setPlaces([]);setMessage("");setLoading(false);}}>
-      <input aria-label="City to explore" placeholder={city || "City or town"} maxLength={100} value={term} onChange={e=>setTerm(e.target.value)}/>
-      <select aria-label="Type of place" value={interest} onChange={e=>setInterest(e.target.value)}>
-        <option value="">All attractions</option>
-        {["Beach","Mountains","Nature","Adventure","Heritage","Spiritual","Family"].map(x=><option key={x} value={x.toLowerCase()}>{x}</option>)}
+      <input aria-label={t("cityForDiscovery")} placeholder={city || t("cityForDiscovery")} maxLength={100} value={term} onChange={e=>setTerm(e.target.value)}/>
+      <select aria-label={t("discoveryType")} value={interest} onChange={e=>setInterest(e.target.value)}>
+        <option value="">{t("discoveryAll")}</option>
+        {["beach","mountains","nature","adventure","heritage","spiritual","family"].map(x=><option key={x} value={x}>{t("discoveryInterest."+x)}</option>)}
       </select>
-      <button disabled={!term.trim() && !city} type="submit">{loading?"Searching…":"Find places"}</button>
-      <button type="button" onClick={findNearby}>Use my location</button>
+      <button disabled={!term.trim() && !city} type="submit">{t(loading ? "loading" : "discoveryFind")}</button>
+      <button type="button" onClick={findNearby}>{t("useGps")}</button>
     </form>
-    {message && <p role="status">{message}</p>}
-    {places.length>0 && <PlacesSection title="Popular in this area" subtitle="Ordered by Google review count among these matches, then by rating." places={places}/>}
-    <h2>{t("popularIndia")}</h2>
-    <p>{t("curatedOfficial")}</p>
-    <div className="guide-grid">{guides.map(([town,name,url,category])=><article key={town}>
-      <small>{t(category.toLowerCase()+"Category")} · {town}</small><h4>{name}</h4>
-      <a href={url} rel="noreferrer" target="_blank">{t("officialGuide")} ↗</a>
-      <a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(name+", "+town)} rel="noreferrer" target="_blank">{t("mapLink")} ↗</a>
-    </article>)}</div>
-    <a href="/trip-planner">Explore weekend trips by budget →</a>
+    {message && <p role="status">{t(message)}</p>}
+    {places.length>0 && <PhotoCards kind="places" places={places}/>}
     <ReportIssue area="recommendation" />
   </section>;
 }

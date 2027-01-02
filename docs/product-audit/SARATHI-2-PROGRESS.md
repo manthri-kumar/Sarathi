@@ -1,10 +1,20 @@
 # Sarathi 2.0 implementation progress
 
+## Dashboard and Explore restoration
+
+Starting checkpoint `00ff377`. The dashboard now places the curated India collection after nearby recommendations and before Discover Places. The greeting has no permanent city input. The catalog keeps 18 destination photographs and three culinary photographs with their Wikimedia Commons author, license and original file links. Photography is resized for display. Curated cards include a source guide, map and account save. They have no popularity score.
+
+Explore starts with Places and requests the active category from the confirmed GPS or selected city. Tab or location changes cancel older requests. The server validates category, place types and distance and deduplicates provider IDs. Places, Restaurants and Hotels use the existing Google Places provider. Food uses a source reviewed collection for Hyderabad and Visakhapatnam. Additional cities show an availability message. No live hotel booking price is shown. Screenshots with dining and hotel fixtures verify presentation and category switching only.
+
+Release checks passed with 160 backend tests, 41 frontend tests, a fresh production build and 144 responsive browser checks. Screenshot comparison and review sheets are in the isolated QA directory. The disposable browser verified curated saves, GPS, tab isolation and a manual-city provider failure. The authenticated recommendation area remains separate from the Explore search scope. Public launch remains NO-GO while live pricing and broader factual verification are open.
+
 ## Premium interface milestone
 
 Starting checkpoint `a0e6b95`. The existing browser evidence showed tall dashboard actions, mixed surface colors, dense chat bubbles and clipped mobile temple search. The interface now uses shared navy, charcoal, forest green and emerald tokens. The changes cover dashboard, discovery, planners, chat, temple views, trip library, profile and notifications. The approved authentication layout remains in place. Common field labels, headings and selected chat controls now use English, Telugu and Hindi resources. App-wide translation, the full temple content review, and populated live-provider visual coverage remain open.
 
 Desktop and mobile comparison sheets cover authentication, discovery, planning, trip library, profile and chat. The second visual pass corrected wrapped action titles beside compact chat, a clipped temple search button and the Day Planner form spacing. Temple Details screenshots show the provider error state. The browser harness uses an isolated database and does not establish live provider availability, factual accuracy or booking coverage.
+
+The first verified UI release, `00ff377`, reached the Vercel production alias. The 320 px screenshot exposed clipping in the notifications panel despite a passing document overflow check. The follow-up positions that panel within the mobile viewport and measures its own bounds. The locale check uses translated headings and the document language on Budget Planner, Temple Discovery and Saved Trips. It does not establish complete translation coverage.
 
 Updated 2026-12-28. `d23a71e` is deployed; later work is local until verified and pushed.
 

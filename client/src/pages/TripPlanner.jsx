@@ -138,13 +138,13 @@ export default function TripPlanner() {
       <div className="trip-header">
         <h1>{ui("ui_budget_explorer")}</h1>
         <p>
-          Choose a destination or start with your budget. Only verified prices count toward the trip total.
+          {ui("ui_choose_a_destination_or_start_with_your_budget")} {ui("ui_only_verified_prices_count_toward_the_trip_total")}
         </p>
       </div>
 
       <div className="trip-form-card">
-        <div className="budget-mode">{[["destination","I know where to go"],["budget","Find destinations"]].map(([value,label])=>
-          <button key={value} aria-pressed={form.mode===value} onClick={()=>setForm({...form,mode:value,destination:""})}>{label}</button>)}</div>
+        <div className="budget-mode">{[["destination","ui_budget_destination_mode"],["budget","ui_budget_find_mode"]].map(([value,label])=>
+          <button key={value} aria-pressed={form.mode===value} onClick={()=>setForm({...form,mode:value,destination:""})}>{ui(label)}</button>)}</div>
 
         <div className="trip-grid">
           <div>

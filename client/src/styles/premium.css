@@ -147,6 +147,12 @@
 }
 
 @media (max-width: 540px) {
+  #root .notification-dropdown {
+    position: fixed;
+    inset: 64px 12px auto;
+    width: auto;
+    max-height: calc(100dvh - 76px);
+  }
   #root .qa-grid .qa-card { min-height: 108px; }
   #root .qa-grid .qa-card .qa-header-row { flex-direction: row; gap: 7px; }
   #root .qa-grid .qa-card .qa-title { line-height: 1.25; }

@@ -319,7 +319,7 @@ export default function TempleExplorer() {
                 <span className="te-search-icon">🔍</span>
                 <input
                   type="text"
-                  placeholder="Search temples by city or name…"
+                  placeholder={ui("ui_search_temples_by_city_or_name")}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="te-search-input"
@@ -342,8 +342,8 @@ export default function TempleExplorer() {
                 {f === "all"
                   ? ui("ui_all_temples")
                   : f === "open"
-                  ? "Open Now"
-                  : "Top Rated"}
+                  ? ui("ui_open_now")
+                  : ui("ui_top_rated")}
               </button>
             ))}
           </div>
@@ -361,9 +361,9 @@ export default function TempleExplorer() {
             <button
               className="te-refresh-btn"
               onClick={requestLocation}
-              title="Refresh nearby temples"
+              title={ui("ui_refresh")}
             >
-              ↻ Refresh
+              ↻ {ui("ui_refresh")}
             </button>
             <button
               className="te-ai-btn"

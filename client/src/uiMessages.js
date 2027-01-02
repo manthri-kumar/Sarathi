@@ -1,4 +1,6 @@
 const messages = {
+  budget_destination_mode: ["I know where to go", "గమ్యస్థానం నాకు తెలుసు", "मुझे गंतव्य पता है"],
+  budget_find_mode: ["Find destinations", "గమ్యస్థానాలను వెతకండి", "गंतव्य खोजें"],
   saved_trips: ["Saved Trips", "సేవ్ చేసిన ప్రయాణాలు", "सहेजी गई यात्राएँ"],
   saved_trips_description: ["Reopen the journeys you’ve saved.", "మీరు సేవ్ చేసిన ప్రయాణాలను మళ్లీ తెరవండి.", "अपनी सहेजी गई यात्राएँ दोबारा खोलें।"],
   no_saved_trips: ["No Saved Trips", "సేవ్ చేసిన ప్రయాణాలు లేవు", "कोई सहेजी गई यात्रा नहीं है"],

@@ -150,8 +150,10 @@ async function run() {
         const item = await page.evaluate(() => {
           const panel = document.querySelector(".chat-panel");
           const rect = panel?.getBoundingClientRect();
+          const notifications = document.querySelector(".notification-dropdown")?.getBoundingClientRect();
           return {overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),
-            outside:!!rect && (rect.left < -1 || rect.right>innerWidth+1 || rect.bottom>innerHeight+1 || rect.top < -1),
+            outside:(!!rect && (rect.left < -1 || rect.right>innerWidth+1 || rect.bottom>innerHeight+1 || rect.top < -1)) ||
+              (!!notifications && (notifications.left < -1 || notifications.right > innerWidth + 1)),
             panelOverflow:panel ? panel.scrollWidth-panel.clientWidth : 0,
             blank:!document.body.innerText.trim() || !!document.querySelector(".page-wait"), missingKeys:/\b(?:dashboard|profile|common|explore|nav|auth)\.\w+\b/.test(document.body.innerText)};
         });
@@ -394,6 +396,59 @@ async function run() {
         }
       }
       check("Telugu and Hindi headings and mobile widths on Budget, Temples and Saved");
+    }
+    if (process.argv.includes("--discovery")) {
+      await page.evaluate(() => localStorage.setItem("i18nextLng", "en"));
+      await page.goto(base + "/dashboard");
+      await page.getByRole("heading", { name: "Places in India" }).waitFor();
+      assert.equal(await page.locator("#dashboard-city").count(), 0);
+      assert.deepEqual(await page.locator(".main-content").evaluate(el =>
+        [...el.querySelectorAll(".greeting,.qa-grid,.hero,.places-india,.city-picks")].map(node => node.className.split(" ")[0])),
+        ["greeting", "qa-grid", "hero", "places-india", "city-picks"]);
+      await page.locator(".places-india").getByRole("button", { name: "Explore" }).first().click();
+      await page.getByRole("dialog").getByRole("link", { name: /official guide/i }).waitFor();
+      await page.keyboard.press("Escape");
+      const testSave = page.waitForResponse(response => response.url().endsWith("/api/saved") && response.request().method() === "POST");
+      await page.locator(".places-india").getByRole("button", { name: "Save place" }).first().click();
+      const savedDestination = await (await testSave).json();
+      assert(savedDestination._id);
+      await api(a, "saved/" + savedDestination._id, "DELETE");
+      for (const width of [375, 1280]) {
+        await page.setViewportSize(size(width));
+        await page.locator(".places-india").scrollIntoViewIfNeeded();
+        await shot("places-in-india-" + width);
+        await page.locator(".city-picks").scrollIntoViewIfNeeded();
+        await shot("discover-places-" + width);
+        await page.screenshot({ path: path.join(out, "dashboard-complete-" + width + ".png"), fullPage: true });
+      }
+      await page.route("**/api/geocode/reverse?*", route => route.fulfill({ json: {
+        status: "OK", results: [{ address_components: [{ long_name: "Hyderabad", types: ["locality"] }] }],
+      } }));
+      const requested = [];
+      await page.route("**/api/places?*", route => {
+        const params = new URL(route.request().url()).searchParams;
+        const category = params.get("category");
+        requested.push(category);
+        if (params.get("city") === "Unavailable") return route.fulfill({ status: 502, json: {} });
+        const names = { places: "Taj Mahal", restaurants: "Fixture café", hotels: "Fixture guesthouse" };
+        return route.fulfill({ json: { results: [{ id: category, name: names[category], address: "Browser fixture",
+          image: category === "places" ? "/destinations/taj-mahal.webp" : null, rating: 4.5, reviewCount: 50, distanceKm: 4 }] } });
+      });
+      await context.setGeolocation({ latitude: 17.385, longitude: 78.487 });
+      await context.grantPermissions(["geolocation"]);
+      await page.goto(base + "/explore");
+      for (const [label, name] of [["Places", "Taj Mahal"], ["Restaurants", "Fixture café"], ["Food", "Hyderabadi biryani"], ["Hotels", "Fixture guesthouse"]]) {
+        await btn(label).click();
+        await page.getByRole("heading", { name, exact: true }).waitFor();
+        await layouts("explore-" + label.toLowerCase());
+      }
+      assert.deepEqual([...new Set(requested)], ["places", "restaurants", "hotels"]);
+      assert.equal(await page.getByRole("heading", { name: "Fixture café", exact: true }).count(), 0);
+      await page.locator("#explore-city").fill("Unavailable");
+      await btn("Find places").click();
+      await page.getByRole("alert").getByText(/place provider is unavailable/i).waitFor();
+      assert.equal(await page.getByRole("heading", { name: "Fixture guesthouse", exact: true }).count(), 0);
+      check("Dashboard order, curated destination save and details, automatic GPS, distinct categories and provider error");
     }
     await api(a,"trips/"+trip._id,"DELETE");
     await api(a,"saved/"+saved._id,"DELETE");

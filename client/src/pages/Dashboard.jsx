@@ -6,6 +6,7 @@ import ChatPanel from "../components/ChatPanel/ChatPanel";
 import Hero from "../components/Hero/Hero";
 import { API_URL } from "../config";
 import DestinationPicks from "../components/PlacesSection/DestinationPicks";
+import PlacesInIndia from "../components/PlacesSection/PlacesInIndia";
 import RecommendedPlaces from "../components/PlacesSection/RecommendedPlaces";
 import { useTranslation } from "react-i18next";
 import { useLocationContext } from "../context/LocationContext";
@@ -15,10 +16,10 @@ import "../styles/layout.css";
 const Dashboard = () => {
   const [openChat, setOpenChat] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const {gps,manualCity,setManualCity,requestGps,status:locationError} = useLocationContext();
+  const {gps,manualCity,requestGps,status:locationError} = useLocationContext();
 
   const [userName, setUserName] = useState("");
-  const city = manualCity || gps?.city || "";
+  const city = gps?.city || manualCity || "";
 
 
   const userLocation = gps || {lat:null,lng:null};
@@ -157,7 +158,6 @@ const Dashboard = () => {
           </div>
         )}
 
-        <div className="dashboard-city"><label htmlFor="dashboard-city">{t("cityForDiscovery")}</label><input id="dashboard-city" value={manualCity} onChange={e=>setManualCity(e.target.value)} placeholder={t("cityForDiscovery")} /></div>
         <Cards
           openChat={
             setOpenChat
@@ -171,7 +171,7 @@ const Dashboard = () => {
   userLocation={userLocation}
 />
 
-{/* Manual city search works with location turned off. */}
+<PlacesInIndia />
 <DestinationPicks findNearby={findNearby} city={city} />
 
       </div>

@@ -46,3 +46,32 @@ test("undated trip planning does not assume room, vehicle, activity or parking c
     assert.equal(res.body.budget.priceType, "unavailable");
   } finally { axios.get = original; }
 });
+
+test("category lookup requests one provider type and rejects distant, commercial and duplicate matches", async () => {
+  const original = axios.get;
+  const calls = [];
+  const beach = fixture("Beach", ["beach", "tourist_attraction"]);
+  const cafe = fixture("Cafe", ["cafe"]);
+  const hotel = fixture("Lodge", ["lodging"]);
+  const mall = fixture("Mall", ["shopping_mall", "tourist_attraction", "restaurant"]);
+  axios.get = async (url, { params }) => {
+    calls.push(params.type || "geocode");
+    if (url.includes("/geocode/")) return { data: { status: "OK", results: [{ geometry: { location: { lat: 17.7, lng: 83.2 } } }] } };
+    return { data: { status: "OK", next_page_token: "more", results: [
+      beach, beach, cafe, hotel, mall, fixture("Agency", ["tourist_attraction", "travel_agency"]),
+      { ...fixture("Far hotel", ["lodging"]), geometry: { location: { lat: 20, lng: 83.2 } } },
+    ] } };
+  };
+  try {
+    for (const [category, expected] of [["places", "Beach"], ["restaurants", "Cafe"], ["hotels", "Lodge"]]) {
+      const res = response();
+      await getNearbyPlaces({ query: { category, city: "Vizag" } }, res);
+      assert.deepEqual(res.body.results.map(place => place.name), [expected]);
+      assert.equal(res.body.partial, true);
+    }
+    assert.deepEqual(calls, ["geocode", "tourist_attraction", "geocode", "restaurant", "geocode", "lodging"]);
+    const invalid = response();
+    await getNearbyPlaces({ query: { category: "food", lat: "17.7", lng: "83.2" } }, invalid);
+    assert.equal(invalid.statusCode, 400);
+  } finally { axios.get = original; }
+});

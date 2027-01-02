@@ -1,460 +1,107 @@
-import React, {
-  useEffect,
-  useState,
-  useRef,
-  useCallback,
-} from "react";
-
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import Sidebar from "../components/Sidebar/Sidebar";
 import Navbar from "../components/Navbar/Navbar";
-import PlacesSection from "../components/PlacesSection/PlacesSection";
-import FoodSection from "../components/FoodSection/FoodSection";
-
-import { useTranslation } from "react-i18next";
+import PhotoCards from "../components/PlacesSection/PhotoCards";
+import { regionalFood } from "../components/PlacesSection/regionalFood";
 import { useExploreSearchContext } from "./ExploreSearchContext";
-import { API_URL } from "../config";
 import { useLocationContext } from "../context/LocationContext";
-
+import { API_URL } from "../config";
 import "./Explore.css";
 
-const API_BASE = API_URL;
+const categories = ["places", "restaurants", "food", "hotels"];
+const emptyResult = { key: "", places: [], partial: false, error: "" };
 
-const Explore = () => {
+export default function Explore() {
   const { t } = useTranslation();
-  const {gps,manualCity,setManualCity,requestGps,status:locationStatus} = useLocationContext();
-  const [locationError,setLocationError] = useState("");
+  const { gps, manualCity, setManualCity, requestGps, status } = useLocationContext();
+  const { selectedCity } = useExploreSearchContext();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("places");
+  const [query, setQuery] = useState(manualCity);
+  const [override, setOverride] = useState(null);
+  const [result, setResult] = useState(emptyResult);
+  const [retry, setRetry] = useState(0);
 
-  const { selectedCity } =
-    useExploreSearchContext();
+  const selection = override?.previousSelection === selectedCity ? override : selectedCity;
+  const position = selection?.gps ? gps : selection || (!manualCity ? gps : null);
+  const manual = selection?.manual || (!position && !selection?.gps ? manualCity : "");
+  const city = position?.city || manual;
+  const hasCoordinates = Number.isFinite(position?.lat) && Number.isFinite(position?.lng);
+  const hasLocation = hasCoordinates || !!manual;
+  const params = activeTab === "food" || !hasLocation ? "" : new URLSearchParams({
+    category: activeTab,
+    ...(hasCoordinates ? { lat: position.lat, lng: position.lng } : { city: manual }),
+  }).toString();
+  const searchKey = params ? params + ":" + retry : "";
 
-  const [places, setPlaces] = useState([]);
-  const [restaurants, setRestaurants] =
-    useState([]);
-  const [hotels, setHotels] = useState([]);
-  const [foods, setFoods] = useState([]);
-
-  const [activeTab, setActiveTab] =
-    useState("places");
-
-  const [loading, setLoading] =
-    useState(false);
-
-  const [foodLoading, setFoodLoading] =
-    useState(false);
-
-  const [locationLoaded, setLocationLoaded] = useState(false);
-
-  const [locationName, setLocationName] =
-    useState("");
-
-  const [sidebarOpen, setSidebarOpen] =
-    useState(false);
-
-  const touchStartX = useRef(0);
-
-  const handleTouchStart = (e) => {
-    touchStartX.current =
-      e.touches[0].clientX;
-  };
-
-  const handleTouchEnd = (e) => {
-    const diff =
-      e.changedTouches[0].clientX -
-      touchStartX.current;
-
-    if (diff > 80) {
-      setSidebarOpen(true);
-    }
-
-    if (diff < -80) {
-      setSidebarOpen(false);
-    }
-  };
-
-  const fetchFood = useCallback(
-    async (city) => {
-      const cleanCity =
-        String(city || "").trim();
-
-      if (!cleanCity) {
-        setFoods([]);
-        return;
-      }
-
-      setFoodLoading(true);
-
-      try {
-        const response = await fetch(
-          `${API_BASE}/api/food?city=${encodeURIComponent(
-            cleanCity
-          )}`
-        );
-
-        if (!response.ok) {
-          throw new Error(
-            `Food API returned ${response.status}`
-          );
-        }
-
-        const data =
-          await response.json();
-
-        setFoods(
-          Array.isArray(data.dishes)
-            ? data.dishes
-            : []
-        );
-      } catch (error) {
-        console.error(
-          "Error fetching local food:",
-          error
-        );
-
-        setFoods([]);
-      } finally {
-        setFoodLoading(false);
-      }
-    },
-    []
-  );
-
-  const fetchData = useCallback(async () => {
-    const position = gps || await requestGps();
-    if (!position) return;
-    setLoading(true);
-    try {
-      const response = await fetch(`${API_BASE}/api/places?lat=${position.lat}&lng=${position.lng}`);
-      if (!response.ok) throw new Error();
-      const data = await response.json();
-      setPlaces(data.places || []);
-      setRestaurants(data.restaurants || []);
-      setHotels(data.hotels || []);
-      setLocationName(position.city || manualCity || "Your GPS location");
-      setLocationLoaded(true);
-      if (position.city) await fetchFood(position.city);
-    } catch {
-      setLocationError("Nearby places are unavailable from the map provider. Search by city or retry later.");
-    } finally { setLoading(false); }
-  }, [gps,requestGps,manualCity,fetchFood]);
-
-  const searchManualCity = async event => {
-    event.preventDefault();
-    if (!manualCity.trim()) return;
-    setLoading(true); setLocationError("");
-    try {
-      const response=await fetch(`${API_BASE}/api/places/search?city=${encodeURIComponent(manualCity)}&limit=20`);
-      const rows=await response.json();
-      if (!response.ok) throw new Error(rows.error || "City search unavailable.");
-      setPlaces(Array.isArray(rows) ? rows : []);
-      setRestaurants([]); setHotels([]);
-      setLocationName(manualCity);
-      setLocationLoaded(true);
-      await fetchFood(manualCity);
-    } catch (error) { setLocationError(error.message || "City search unavailable."); }
-    finally { setLoading(false); }
-  };
   useEffect(() => {
-    if (
-      !selectedCity ||
-      !selectedCity.lat ||
-      !selectedCity.lng
-    ) {
-      return;
-    }
-
-    setActiveTab("places");
-
-    setLocationName(
-      selectedCity.city
-    );
-    setLocationLoaded(true);
-
-    setLoading(true);
-
+    if (!searchKey) return;
     const controller = new AbortController();
-
-    const fetchSelectedCity =
-      async () => {
-        try {
-          const [
-            placesRes,
-            foodRes,
-          ] = await Promise.all([
-            fetch(
-              `${API_BASE}/api/places?lat=${selectedCity.lat}&lng=${selectedCity.lng}`,
-              { signal: controller.signal }
-            ),
-            fetch(
-              `${API_BASE}/api/food?city=${encodeURIComponent(
-                selectedCity.city
-              )}`,
-              { signal: controller.signal }
-            ),
-          ]);
-
-          if (!placesRes.ok) throw new Error(`Places API returned ${placesRes.status}`);
-          const placesData =
-            await placesRes.json();
-
-          const foodData =
-            foodRes.ok ? await foodRes.json() : {};
-
-          setPlaces(
-            placesData.places || []
-          );
-
-          setRestaurants(
-            placesData.restaurants || []
-          );
-
-          setHotels(
-            placesData.hotels || []
-          );
-
-          setFoods(
-            Array.isArray(foodData.dishes)
-              ? foodData.dishes
-              : []
-          );
-        } catch (error) {
-          if (error.name === "AbortError") return;
-          console.error(
-            "Error fetching selected city data:",
-            error
-          );
-
-          setFoods([]);
-        } finally {
-          if (!controller.signal.aborted) {
-            setLoading(false);
-            setFoodLoading(false);
-          }
-        }
-      };
-
-    fetchSelectedCity();
+    const apply = response => {
+      if (!controller.signal.aborted) setResult({ ...emptyResult, key: searchKey, ...response });
+    };
+    fetch(API_URL + "/api/places?" + params, { signal: controller.signal })
+      .then(async response => {
+        if (response.status === 404) return apply({ error: "discoveryCityUnknown" });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        apply({ places: Array.isArray(data.results) ? data.results : [], partial: data.partial });
+      })
+      .catch(() => apply({ error: "discoveryFailure" }));
     return () => controller.abort();
-  }, [selectedCity]);
+  }, [params, searchKey]);
 
-  return (
-    <div
-      className="dashboard"
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-    >
-      <Sidebar
-        isOpen={sidebarOpen}
-      />
+  const searchCity = event => {
+    event.preventDefault();
+    if (!query.trim()) return;
+    const manual = query.trim();
+    setManualCity(manual);
+    setOverride({ manual, previousSelection: selectedCity });
+  };
+  const useGps = () => {
+    setManualCity("");
+    setOverride({ gps: true, previousSelection: selectedCity });
+    requestGps();
+  };
 
-      {sidebarOpen && (
-        <div
-          className="overlay"
-          onClick={() =>
-            setSidebarOpen(false)
-          }
-        />
-      )}
-
-      <div className="main-content">
-        <Navbar
-          toggleSidebar={() =>
-            setSidebarOpen(
-              !sidebarOpen
-            )
-          }
-          showGreeting={false}
-        />
-
-        {(locationError || locationStatus) && <p role="status" className="inline-notice">{locationError || t(locationStatus)}</p>}
-        <form className="dashboard-city" onSubmit={searchManualCity}>
+  const isFood = activeTab === "food";
+  const loading = !!searchKey && result.key !== searchKey;
+  const places = isFood ? regionalFood(city || "") : loading ? [] : result.places;
+  return <div className="dashboard">
+    <Sidebar isOpen={sidebarOpen} />
+    {sidebarOpen && <div className="overlay" onClick={() => setSidebarOpen(false)} />}
+    <main className="main-content">
+      <Navbar toggleSidebar={() => setSidebarOpen(value => !value)} showGreeting={false} />
+      <section className="explore-results" aria-labelledby="explore-title">
+        <div className="location-header">
+          <h1 id="explore-title">{t("explore")}</h1>
+          {hasLocation && <p>{city || t("currentLocation")}</p>}
+        </div>
+        <form className="dashboard-city" onSubmit={searchCity}>
           <label htmlFor="explore-city">{t("cityForDiscovery")}</label>
-          <input id="explore-city" value={manualCity} onChange={e=>setManualCity(e.target.value)} placeholder={t("cityForDiscovery")} maxLength={100}/>
-          <button type="submit" disabled={!manualCity.trim() || loading}>{t("explorePlaces")}</button>
+          <input id="explore-city" value={query} onChange={event => setQuery(event.target.value)} maxLength={100} />
+          <button type="submit" disabled={!query.trim()}>{t("discoveryFind")}</button>
+          <button type="button" onClick={useGps}>{t("useGps")}</button>
         </form>
-        {!locationLoaded && !selectedCity && (
-          <div className="explore-empty">
-            <h2>
-              {t(
-                "enableLocation"
-              )}
-            </h2>
-
-            <button
-              type="button"
-              className="card blue"
-              onClick={fetchData}
-            >
-              <h3>
-                {t(
-                  "addLocation"
-                )}
-              </h3>
-
-              <p>
-                {t(
-                  "localSuggestions"
-                )}
-              </p>
-            </button>
-          </div>
-        )}
-
-        {loading && (
-          <h3
-            style={{
-              padding: "20px",
-            }}
-          >
-            {t("loading")}
-          </h3>
-        )}
-
-        {locationLoaded &&
-          !loading && (
-            <>
-              <div className="location-header">
-                <h2>
-                  {locationName}
-                </h2>
-
-                <p>
-                  {t(
-                    "showingResults"
-                  )}
-                </p>
-              </div>
-
-              <div className="tabs">
-                <button
-                  className={
-                    activeTab ===
-                    "places"
-                      ? "active"
-                      : ""
-                  }
-                  onClick={() =>
-                    setActiveTab(
-                      "places"
-                    )
-                  }
-                >
-                  {t("places")}
-                </button>
-
-                <button
-                  className={
-                    activeTab ===
-                    "restaurants"
-                      ? "active"
-                      : ""
-                  }
-                  onClick={() =>
-                    setActiveTab(
-                      "restaurants"
-                    )
-                  }
-                >
-                  {t(
-                    "restaurants",
-                    {
-                      defaultValue:
-                        "Restaurants",
-                    }
-                  )}
-                </button>
-
-                <button
-                  className={
-                    activeTab ===
-                    "food"
-                      ? "active"
-                      : ""
-                  }
-                  onClick={() =>
-                    setActiveTab(
-                      "food"
-                    )
-                  }
-                >
-                  {t(
-                    "food",
-                    {
-                      defaultValue:
-                        "Food",
-                    }
-                  )}
-                </button>
-
-                <button
-                  className={
-                    activeTab ===
-                    "hotels"
-                      ? "active"
-                      : ""
-                  }
-                  onClick={() =>
-                    setActiveTab(
-                      "hotels"
-                    )
-                  }
-                >
-                  {t("hotels")}
-                </button>
-              </div>
-
-              {activeTab ===
-                "places" && (
-                <PlacesSection
-                  places={places}
-                  title={t(
-                    "popularPlaces"
-                  )}
-                />
-              )}
-
-              {activeTab ===
-                "restaurants" && (
-                <PlacesSection
-                  places={
-                    restaurants
-                  }
-                  title={t(
-                    "topRestaurants"
-                  )}
-                />
-              )}
-
-              {activeTab ===
-                "food" && (
-                <FoodSection
-                  dishes={foods}
-                  loading={
-                    foodLoading
-                  }
-                  title={t(
-                    "foodToTaste",
-                    {
-                      defaultValue:
-                        "Food to Taste",
-                    }
-                  )}
-                />
-              )}
-
-              {activeTab ===
-                "hotels" && (
-                <PlacesSection
-                  places={hotels}
-                  title={t(
-                    "bestHotels"
-                  )}
-                />
-              )}
-            </>
-          )}
-      </div>
-    </div>
-  );
-};
-
-export default Explore;
+        {status && (!manual || !hasLocation) && <p role="status" className="inline-notice">{t(status)}</p>}
+        <nav className="tabs" aria-label={t("discoveryType")}>
+          {categories.map(category => <button key={category} type="button"
+            className={activeTab === category ? "active" : ""} aria-pressed={activeTab === category}
+            onClick={() => setActiveTab(category)}>{t(category === "restaurants" ? "discoveryRestaurants" : category)}</button>)}
+        </nav>
+        {!hasLocation ? <p role="status" className="inline-notice">{t("chooseCity")}</p> :
+          loading ? <p role="status" className="inline-notice">{t("loading")}</p> :
+          !isFood && result.error ? <div role="alert" className="inline-notice">
+            <p>{t(result.error)}</p>
+            <button className="places-india-toggle" type="button" onClick={() => setRetry(value => value + 1)}>{t("ui_retry")}</button>
+          </div> : <>
+            {!isFood && result.partial && <p className="inline-notice" role="status">{t("nearbyLimited")}</p>}
+            {!isFood && places.length > 0 && <p className="explore-provider">Google Maps</p>}
+            {places.length ? <PhotoCards key={activeTab + ":" + (searchKey || city)} places={places} kind={activeTab} /> :
+              <p role="status" className="inline-notice">{t(isFood ? "discoveryFoodEmpty" : "discoveryEmpty")}</p>}
+          </>}
+      </section>
+    </main>
+  </div>;
+}

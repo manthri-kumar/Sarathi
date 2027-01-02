@@ -8,7 +8,7 @@ const ATTRACTIONS = new Set([
 ]);
 const SERVICES = new Set([
   "travel_agency", "taxi_stand", "car_rental", "tour_agency", "lodging", "restaurant", "cafe", "bar", "parking",
-  "school", "university", "secondary_school", "primary_school", "bank",
+  "school", "university", "secondary_school", "primary_school", "bank", "hospital", "doctor", "pharmacy", "corporate_office",
   "local_government_office", "real_estate_agency", "car_dealer", "store",
   "shopping_mall", "gas_station", "transit_station", "bus_station", "train_station",
   "intersection", "route", "street_address", "premise", "subpremise",
@@ -24,6 +24,8 @@ const CATEGORY_TYPES = {
   temple: ["hindu_temple", "place_of_worship"],
   museum: ["museum", "art_gallery"],
   food: ["restaurant", "cafe"],
+  restaurants: ["restaurant", "cafe", "vegetarian_restaurant", "vegan_restaurant"],
+  hotels: ["lodging", "hotel", "resort_hotel", "guest_house", "bed_and_breakfast"],
   shopping: ["shopping_mall", "store"],
 };
 
@@ -52,7 +54,10 @@ function classifyPlace(place, category = "", origin = null, maxDistanceKm = 50) 
   const allowed = Object.hasOwn(CATEGORY_TYPES,category) ? CATEGORY_TYPES[category] : [...ATTRACTIONS];
   const hasAllowedType = allowed.some((type) => types.has(type));
   const conflictingService = [...SERVICES].some((type) => types.has(type));
-  const explicitService = category === "food" || category === "shopping";
+  const explicitService = ["food", "shopping", "restaurants", "hotels"].includes(category);
+  if ((category === "restaurants" || category === "hotels") &&
+      ["shopping_mall", "travel_agency", "hospital", "school", "university", "place_of_worship", "hindu_temple",
+        ...(category === "restaurants" ? CATEGORY_TYPES.hotels : CATEGORY_TYPES.restaurants)].some(type => types.has(type))) return null;
   const location = place?.geometry?.location;
   if (!Number.isFinite(location?.lat) || !Number.isFinite(location?.lng) || Math.abs(location.lat)>90 || Math.abs(location.lng)>180) return null;
   const distance = distanceKm(origin, location);

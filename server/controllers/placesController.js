@@ -35,6 +35,15 @@ function mapPlace(p, origin = null) {
   // Build a photo URL if available
   const photoRef = p.photos?.[0]?.photo_reference;
   const image = photoProxyUrl(photoRef, 600);
+  const photoCredits = (p.photos?.[0]?.html_attributions || []).flatMap(value => {
+    if (typeof value !== "string") return [];
+    const match = value.match(/^<a href="(https:\/\/[^"]+)">([^<]+)<\/a>$/i);
+    if (!match) return [];
+    try {
+      const url = new URL(match[1]);
+      return /(?:^|\.)google\.com$/.test(url.hostname) ? [{ url: url.href, name: match[2] }] : [];
+    } catch { return []; }
+  });
 
   // Derive category tags from Google types
   const TYPE_MAP = {
@@ -81,6 +90,7 @@ function mapPlace(p, origin = null) {
     openNow:     p.opening_hours?.open_now ?? null,
     openingPeriods:p.opening_hours?.periods || null, wheelchairAccessible:p.wheelchair_accessible_entrance ?? null,
     image,
+    photoCredits,
     lat:         p.geometry?.location?.lat ?? null,
     lng:         p.geometry?.location?.lng ?? null,
     distanceKm:  origin && p.geometry?.location ? require("../services/discoveryClassification").distanceKm(origin, p.geometry.location) : null,
@@ -92,7 +102,35 @@ function mapPlace(p, origin = null) {
 
 exports.getNearbyPlaces = async (req, res) => {
   try {
-    const { lat, lng } = req.query;
+    const { lat, lng, city, category } = req.query;
+    const types = { places: "tourist_attraction", restaurants: "restaurant", hotels: "lodging" };
+    if (category != null) {
+      if (typeof category !== "string" || !Object.hasOwn(types, category)) {
+        return res.status(400).json({ error: "Invalid category" });
+      }
+      let center;
+      if (city != null) {
+        if (typeof city !== "string" || !city.trim() || city.length > 100) return res.status(400).json({ error: "Invalid city" });
+        center = await geocodeCity(city.trim());
+        if (!center) return res.status(404).json({ error: "City not found" });
+      } else {
+        if ([lat, lng].some(value => typeof value !== "string" || !value.trim())) return res.status(400).json({ error: "Coordinates required" });
+        center = { lat: Number(lat), lng: Number(lng) };
+      }
+      if (!Number.isFinite(center.lat) || !Number.isFinite(center.lng) || Math.abs(center.lat) > 90 || Math.abs(center.lng) > 180) {
+        return res.status(400).json({ error: "Invalid coordinates" });
+      }
+      const { data } = await axios.get("https://maps.googleapis.com/maps/api/place/nearbysearch/json", {
+        params: { location: `${center.lat},${center.lng}`, radius: 30000, type: types[category], key: GOOGLE_KEY },
+        timeout: 8000,
+      });
+      if (!["OK", "ZERO_RESULTS"].includes(data.status)) return res.status(502).json({ error: "Places provider unavailable" });
+      return res.json({
+        results: selectPlaces(data.results, category === "places" ? "" : category, center, 20, 30)
+          .map(({ place }) => mapPlace(place, center)),
+        partial: Boolean(data.next_page_token),
+      });
+    }
 
     const origin = { lat: Number(lat), lng: Number(lng) };
     if (lat == null || lng == null || !Number.isFinite(origin.lat) || !Number.isFinite(origin.lng) || Math.abs(origin.lat) > 90 || Math.abs(origin.lng) > 180) {
@@ -158,7 +196,7 @@ exports.getNearbyPlaces = async (req, res) => {
     res.json({
       places: selectPlaces(placesRes.data.results, "", origin, 20, 30).map(({ place }) => mapPlace(place, origin)),
       restaurants: selectPlaces(restaurantsRes.data.results, "food", origin, 20, 30).map(({ place }) => mapPlace(place, origin)),
-      hotels: (hotelsRes.data.results || []).filter((p) => p.place_id && p.types?.includes("lodging")).map((p) => mapPlace(p, origin)),
+      hotels: selectPlaces(hotelsRes.data.results, "hotels", origin, 20, 30).map(({ place }) => mapPlace(place, origin)),
     });
 
   } catch (err) {
