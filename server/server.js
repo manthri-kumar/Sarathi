@@ -38,7 +38,7 @@ const allowedOrigins = new Set([
   ...(process.env.FRONTEND_URL || "").split(",").map((origin) => origin.trim()).filter(Boolean),
   ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:3000", "http://127.0.0.1:3000"]),
 ]);
-app.use(cors({ origin(origin, callback) {
+app.use(cors({ exposedHeaders: ["Retry-After"], origin(origin, callback) {
   if (!origin || allowedOrigins.has(origin)) return callback(null, true);
   return callback(null, false);
 } }));

@@ -4,8 +4,8 @@ const axios = require("axios");
 
 const QUERY_RADIUS_M = 50000;
 const DISCOVERY_RADIUS_KM = 150;
-const RING_DISTANCE_KM = 114;
 const inFlight = new Map();
+let quotaReset = 0;
 
 function offset(origin, distanceKm, bearingRadians) {
   const angular = distanceKm / 6371;
@@ -16,57 +16,73 @@ function offset(origin, distanceKm, bearingRadians) {
   return { lat: nextLat * 180 / Math.PI, lng: ((nextLng * 180 / Math.PI + 540) % 360) - 180 };
 }
 
-function searchCenters(origin) {
-  return [origin,
-    ...Array.from({ length: 6 }, (_, i) => offset(origin, 80, i * Math.PI / 3)),
-    ...Array.from({ length: 12 }, (_, i) => offset(origin, RING_DISTANCE_KM, i * Math.PI / 6))];
-}
+const retrySeconds = raw => {
+  if (!raw) return 60;
+  const seconds = Number(raw);
+  return Math.max(1, Math.ceil(Number.isFinite(seconds) ? seconds : (Date.parse(raw) - Date.now()) / 1000 || 60));
+};
 
-async function searchNearby(origin, key) {
-  const centers = searchCenters(origin);
-  const responses = [];
-  // Three requests at a time bounds provider load; never request charged extra pages automatically.
-  for (let i = 0; i < centers.length; i += 3) {
-    const batch = await Promise.all(centers.slice(i, i + 3).map(async center => {
-      const request = () => axios.get("https://maps.googleapis.com/maps/api/place/nearbysearch/json", {
+async function searchNearby(origin, key, publish) {
+  // Sample four outer sectors, then filter every result against the true origin.
+  const centers = [origin, ...Array.from({ length: 4 }, (_, i) => offset(origin, 100, i * Math.PI / 2))];
+  const byId = new Map();
+  let queryCount = 0, failedQueries = 0, hasMore = false;
+  const snapshot = () => ({ places: [...byId.values()], queryCount, failedQueries, hasMore,
+    radiusKm: DISCOVERY_RADIUS_KM, retryAfter: Math.max(0, Math.ceil((quotaReset - Date.now()) / 1000)) });
+  for (const center of centers) {
+    if (quotaReset > Date.now()) break;
+    queryCount++;
+    try {
+      const { data, headers } = await axios.get("https://maps.googleapis.com/maps/api/place/nearbysearch/json", {
         params: { location: `${center.lat},${center.lng}`, radius: QUERY_RADIUS_M, type: "tourist_attraction", key },
         timeout: 8000,
       });
-      try {
-        let response;
-        try {
-          response = await request();
-        } catch (error) {
-          const status = error.response?.status;
-          if (status !== 429 && !(status >= 500)) throw error;
-          await new Promise(resolve => setTimeout(resolve, 200));
-          response = await request();
-        }
-        const { data } = response;
-        if (!["OK", "ZERO_RESULTS"].includes(data?.status)) return { ok: false, results: [] };
-        return { ok: true, results: data.results || [], hasMore: Boolean(data.next_page_token) };
-      } catch { return { ok: false, results: [] }; }
-    }));
-    responses.push(...batch);
+      if (["OVER_QUERY_LIMIT", "OVER_DAILY_LIMIT"].includes(data?.status)) {
+        quotaReset = Date.now() + retrySeconds(headers?.["retry-after"]) * 1000;
+        failedQueries++;
+        break;
+      }
+      if (!["OK", "ZERO_RESULTS"].includes(data?.status)) {
+        failedQueries++;
+        if (data?.status === "REQUEST_DENIED") break;
+        continue;
+      }
+      hasMore ||= Boolean(data.next_page_token);
+      for (const place of data.results || []) {
+        if (place?.place_id && !byId.has(place.place_id)) byId.set(place.place_id, place);
+      }
+      publish(snapshot());
+    } catch (error) {
+      failedQueries++;
+      if (error.response?.status === 429) {
+        quotaReset = Date.now() + retrySeconds(error.response.headers?.["retry-after"]) * 1000;
+        break;
+      }
+    }
   }
-  const byId = new Map();
-  for (const result of responses) for (const place of result.results) {
-    if (place?.place_id && !byId.has(place.place_id)) byId.set(place.place_id, place);
-  }
-  return { places: [...byId.values()], queryCount: centers.length,
-    failedQueries: responses.filter(item => !item.ok).length,
-    hasMore: responses.some(item => item.hasMore), radiusKm: DISCOVERY_RADIUS_KM };
+  return snapshot();
 }
 
-async function discoverWithin150Km(origin, key) {
-  // Coalesce concurrent requests only. Do not store Places content beyond
-  // the in-flight operation; Google restricts caching of its place data.
+async function discoverWithin150Km(origin, key, { authorize = async () => true, onProgress } = {}) {
   const cacheKey = `${origin.lat},${origin.lng}`;
-  if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
-  const pending = searchNearby(origin, key);
-  inFlight.set(cacheKey, pending);
-  try { return await pending; }
-  finally { inFlight.delete(cacheKey); }
+  let entry = inFlight.get(cacheKey);
+  if (!entry) {
+    entry = { listeners: new Set(), latest: null };
+    entry.pending = Promise.resolve().then(async () => {
+      if (quotaReset <= Date.now() && !(await authorize())) return null;
+      return searchNearby(origin, key, result => {
+        entry.latest = result;
+        for (const listener of entry.listeners) listener(result);
+      });
+    }).finally(() => inFlight.delete(cacheKey));
+    inFlight.set(cacheKey, entry);
+  }
+  if (onProgress) {
+    entry.listeners.add(onProgress);
+    if (entry.latest) onProgress(entry.latest);
+  }
+  try { return await entry.pending; }
+  finally { entry.listeners.delete(onProgress); }
 }
 
-module.exports = { discoverWithin150Km, searchCenters, QUERY_RADIUS_M, DISCOVERY_RADIUS_KM };
+module.exports = { discoverWithin150Km };

@@ -9,43 +9,74 @@ const API_BASE = API_URL;
 
 const CARDS_PER_SLIDE_DESKTOP = 5;
 const CARDS_MOBILE = 4;
-// Share work across Strict Mode/route remounts without sharing one user's
-// results with another account. Results are only an in-memory UI cache and
-// are refreshed after a short TTL; provider data is never fabricated.
-const recommendationCache = new Map();
+const emptyPlaces = [];
 const recommendationInFlight = new Map();
-const AUTOMATIC_REFRESH_MS = 5 * 60 * 1000;
-const RETRY_DELAYS_MS = [500, 1200];
+const cooldownKey = "sarathi:recommendationCooldown";
+let accountCooldown = null;
+const districtGuide = [
+  { id: "guide-kailasagiri", name: "Kailasagiri", source: "https://visakhapatnam.ap.gov.in/tourist-place/kailasagiri/" },
+  { id: "guide-submarine", name: "INS Kursura Submarine Museum", source: "https://visakhapatnam.ap.gov.in/tourist-place/sub-marine-museum/" },
+];
 
-const accountKey = () => {
-  const token = localStorage.getItem("token") || "anonymous";
-  return token.length > 18 ? `${token.slice(0, 8)}:${token.slice(-10)}` : token;
-};
-
-const requestJson = async (url, options, attempt = 0) => {
-  const response = await fetch(url, options);
-  const data = await response.json().catch(() => ({}));
+const requestPlaces = async (url, token, publish) => {
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) {
-    const error = new Error(data.error || `HTTP ${response.status}`);
+    const error = new Error(`HTTP ${response.status}`);
     error.code = response.status;
-    if ((response.status === 429 || response.status >= 500) && attempt < RETRY_DELAYS_MS.length) {
-      await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
-      return requestJson(url, options, attempt + 1);
+    const retry = response.headers?.get("Retry-After");
+    if (error.code === 429 && retry) {
+      const body = await response.json().catch(() => ({}));
+      const deadline = Number.isFinite(Number(retry)) ? Date.now() + Number(retry) * 1000 : Date.parse(retry);
+      if (deadline > Date.now()) {
+        if (body.code === "SERVICE_LIMIT" || body.code === "PROVIDER_LIMIT") {
+          sessionStorage.setItem(cooldownKey, String(deadline));
+        } else {
+          accountCooldown = { token, deadline };
+        }
+      }
     }
     throw error;
   }
-  return data;
+  if (!response.headers?.get("Content-Type")?.includes("application/x-ndjson")) {
+    publish(await response.json());
+    return;
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  let done = false;
+  try {
+    while (!done) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += chunk.value;
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines.filter(Boolean)) {
+        const payload = JSON.parse(line);
+        publish(payload);
+        done = Boolean(payload.done);
+      }
+    }
+  } finally {
+    await reader.cancel();
+  }
+  if (!done) throw new Error("Recommendation search interrupted");
 };
 
-const fetchRecommendations = (key, lat, lng) => {
-  const existing = recommendationInFlight.get(key);
-  if (existing) return existing;
-  const promise = requestJson(
-    `${API_BASE}/api/recommendations?lat=${lat}&lng=${lng}`,
-    { headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` } }
-  ).finally(() => recommendationInFlight.delete(key));
-  recommendationInFlight.set(key, promise);
-  return promise;
+const subscribe = (url, token, listener) => {
+  const key = JSON.stringify([token, url]);
+  let entry = recommendationInFlight.get(key);
+  if (!entry) {
+    entry = { listeners: new Set(), latest: null };
+    entry.promise = requestPlaces(url, token, data => {
+      entry.latest = data;
+      for (const receive of entry.listeners) receive(data);
+    }).finally(() => recommendationInFlight.delete(key));
+    recommendationInFlight.set(key, entry);
+  }
+  entry.listeners.add(listener);
+  if (entry.latest) listener(entry.latest);
+  return { promise: entry.promise, unsubscribe: () => entry.listeners.delete(listener) };
 };
 
 const parseCoord = (value) => {
@@ -94,13 +125,13 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
         <div className="rp-card-gradient" />
 
         {/* Heart Save Button */}
-        <button
+        {!place.source && <button
           className={`rp-save-btn${isSaved ? " saved" : ""}`}
           onClick={(e) => { e.stopPropagation(); onSave(place.id || index); }}
           aria-label={isSaved ? t("savedPlace") : t("savePlace")} disabled={isSaved}
         >
           {isSaved ? "♥" : "♡"}
-        </button>
+        </button>}
 
         {/* ── Overlay Content — distance chip + name + location + footer ── */}
         <div className="rp-overlay-content">
@@ -124,12 +155,14 @@ const PlaceCard = React.memo(({ place, index, onNavigate, onSave, savedIds }) =>
               {reviews != null && <span className="rp-reviews">({reviews} {t("reviewCount")})</span>}
             </div>}
 
-            <button
+            {place.source ? <a className="rp-explore-btn" href={place.source} target="_blank" rel="noreferrer">
+              {t("nearbyOfficialGuide")} ↗
+            </a> : <button
               className="rp-explore-btn"
               onClick={() => onNavigate(place)}
             >
               {t("explore") || "Explore"} →
-            </button>
+            </button>}
           </div>
 
         </div>
@@ -144,80 +177,74 @@ const RecommendedPlaces = ({ userLocation, city = "" }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  const [places,       setPlaces]       = useState([]);
+  const [providerPlaces, setPlaces]     = useState([]);
   const [loading,      setLoading]      = useState(false);
   const [error,        setError]        = useState(null);
   const [coverage,     setCoverage]     = useState(null);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [savedIds,     setSavedIds]     = useState(new Set());
   const [retryKey,     setRetryKey]     = useState(0);
-  const [fallbackMode, setFallbackMode] = useState(false);
   const trackRef = useRef(null);
 
   const lat = parseCoord(userLocation?.lat);
   const lng = parseCoord(userLocation?.lng);
+  const cityMode = lat == null || lng == null;
+  const cityQuery = cityMode ? city.trim() : "";
+  const token = localStorage.getItem("token") || "";
+  const locationKey = JSON.stringify([token, cityMode ? cityQuery.toLowerCase() : [lat, lng]]);
+  const previousLocation = useRef(null);
+  const currentPlaces = previousLocation.current === locationKey ? providerPlaces : emptyPlaces;
+  const guideMode = !currentPlaces.length && /^(visakhapatnam|vizag)$/i.test(city.trim())
+    && (error === "recommendationRateLimited" || error === "recommendationLoadError");
+  const places = useMemo(() => guideMode ? districtGuide.map(place => ({ ...place, location: city }))
+    : currentPlaces, [city, guideMode, currentPlaces]);
 
   /* ── Fetch ── */
   useEffect(() => {
+    if (cityMode && !cityQuery) return;
+    const changed = previousLocation.current !== locationKey;
+    previousLocation.current = locationKey;
+    if (changed) {
+      setPlaces([]); setCoverage(null); setCurrentSlide(0);
+    }
+    setError(null);
+    setLoading(true);
+    const recover = err => {
+      setError(err.code === 401 || err.code === 403 ? "recommendationAuthError"
+        : err.code === 429 ? "recommendationRateLimited" : "recommendationLoadError");
+    };
+    const deadline = Math.max(Number(sessionStorage.getItem(cooldownKey)),
+      accountCooldown?.token === token ? accountCooldown.deadline : 0);
+    if (!cityMode && deadline > Date.now()) {
+      recover({ code: 429 });
+      setLoading(false);
+      return;
+    }
+    const url = cityMode ? `/api/places?category=places&city=${encodeURIComponent(cityQuery)}`
+      : `/api/recommendations?lat=${lat}&lng=${lng}&stream=1`;
     let active = true;
-    if (lat == null || lng == null) {
-      if (!city) return;
-      const query = encodeURIComponent(city);
-      const key = `${accountKey()}:city:${city.trim().toLowerCase()}`;
-      const cached = recommendationCache.get(key);
-      if (cached && Date.now() - cached.at < AUTOMATIC_REFRESH_MS) {
-        setPlaces(cached.places); setCoverage(cached.coverage); setFallbackMode(true); setError(null);
-      }
-      setLoading(!cached); setError(null); setFallbackMode(true);
-      const pending = recommendationInFlight.get(key) || requestJson(`${API_BASE}/api/places?category=places&city=${query}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
-      });
-      recommendationInFlight.set(key, pending);
-      pending.finally(() => recommendationInFlight.delete(key)).then(data => {
-        if (!active) return;
-        const results = Array.isArray(data.results) ? data.results : [];
-        const mapped = results.map(place => ({
+    const { promise, unsubscribe } = subscribe(API_BASE + url, token, data => {
+      const results = cityMode ? data.results : data.recommendations;
+      const mapped = cityMode ? (results || []).map(place => ({
           id: place.id || place.placeId,
           name: place.name,
-          location: place.address || place.vicinity || city,
+          location: place.address || place.vicinity || cityQuery,
           photo: place.image || null,
           rating: Number.isFinite(place.rating) ? place.rating : null,
           reviews: Number.isFinite(place.reviewCount) ? place.reviewCount : null,
-          lat: place.lat, lng: place.lng, distance: place.distanceKm,
-        }));
-        const nextCoverage = data.partial ? { failedQueries: 1 } : null;
-        recommendationCache.set(key, { at: Date.now(), places: mapped, coverage: nextCoverage });
-        setPlaces(mapped); setCoverage(nextCoverage);
-      }).catch(error => {
-        if (active) setError(error.code === 401 || error.code === 403 ? "recommendationAuthError" : error.code === 429 ? "recommendationRateLimited" : "recommendationLoadError");
-      }).finally(() => { if (active) setLoading(false); });
-      return () => { active = false; };
-    }
-    setFallbackMode(false);
-    const key = `${accountKey()}:${lat.toFixed(3)},${lng.toFixed(3)}`;
-    const cached = recommendationCache.get(key);
-    if (cached) {
-      setPlaces(cached.places); setCoverage(cached.coverage); setError(null);
-    }
-    const isFresh = cached && Date.now() - cached.at < AUTOMATIC_REFRESH_MS;
-    setLoading(!cached);
-    setError(null);
-    // Fresh cards stay visible. A stale cache refreshes in the background.
-    if (isFresh && !retryKey) return () => { active = false; };
-    fetchRecommendations(key, lat, lng).then(data => {
-      if (!active) return;
-      const nextPlaces = Array.isArray(data.recommendations) ? data.recommendations : [];
-      const nextCoverage = data.coverage || null;
-      recommendationCache.set(key, { at: Date.now(), places: nextPlaces, coverage: nextCoverage });
-      setPlaces(nextPlaces); setCoverage(nextCoverage); setError(null);
-    }).catch(err => {
-      if (!active) return;
-      console.error("[REC] Fetch failed:", err.message);
-      setError(err.code === 401 || err.code === 403 ? "recommendationAuthError"
-        : err.code === 429 ? "recommendationRateLimited" : "recommendationLoadError");
+          lat: place.lat, lng: place.lng,
+        })) : results || [];
+      setCurrentSlide(slide => Math.min(slide, Math.max(0, Math.ceil(mapped.length / CARDS_PER_SLIDE_DESKTOP) - 1)));
+      setPlaces(mapped);
+      setCoverage(data.coverage || (data.partial ? { failedQueries: 1 } : null));
+      setLoading(false);
+      setError(null);
+    });
+    promise.catch(err => {
+      if (active) recover(err);
     }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [lat, lng, city, retryKey]);
+    return () => { active = false; unsubscribe(); };
+  }, [lat, lng, cityQuery, cityMode, token, locationKey, retryKey]);
 
   /* ── Slide math ── */
   const totalSlides = useMemo(
@@ -295,7 +322,7 @@ const RecommendedPlaces = ({ userLocation, city = "" }) => {
             <span className="rp-title-accent" />
             <div className="rp-title-group">
               <h2 className="rp-title">Recommended For You</h2>
-              <p className="rp-subtitle">{fallbackMode ? t("nearbyCityFallback", { city }) : t("nearby150")}</p>
+              <p className="rp-subtitle">{cityMode || guideMode ? t("nearbyCityFallback", { city }) : t("nearbySampled")}</p>
             </div>
           </div>
         </div>
@@ -333,14 +360,14 @@ const RecommendedPlaces = ({ userLocation, city = "" }) => {
         <span>{t(error)}</span>
         <button type="button" onClick={() => setRetryKey(value => value + 1)}>{t("ui_retry")}</button>
       </div>}
-      {!error && coverage?.failedQueries > 0 && <p className="rp-coverage-note" role="status">{t("nearbyPartial")}</p>}
+      {!error && (coverage?.failedQueries > 0 || coverage?.providerLimited) && <p className="rp-coverage-note" role="status">{t("nearbyPartial")}</p>}
       {!error && coverage?.moreProviderResults && <span className="rp-coverage-note" title={t("nearbyLimited")} aria-label={t("nearbyLimited")} role="img">ⓘ</span>}
       {!loading && !error && places.length === 0 && <p className="rp-subtitle" role="status">{t("nearbyEmpty")}</p>}
 
       {/* ── Desktop Grid ── */}
-      {!error && (
+      {(!error || places.length > 0) && (
         <div className="rp-grid rp-grid--desktop" ref={trackRef}>
-          {loading
+          {loading && !places.length
             ? Array.from({ length: CARDS_PER_SLIDE_DESKTOP }).map((_, i) => (
                 <SkeletonCard key={i} />
               ))
@@ -358,9 +385,9 @@ const RecommendedPlaces = ({ userLocation, city = "" }) => {
       )}
 
       {/* ── Mobile Grid ── */}
-      {!error && (
+      {(!error || places.length > 0) && (
         <div className="rp-grid rp-grid--mobile">
-          {loading
+          {loading && !places.length
             ? Array.from({ length: CARDS_MOBILE }).map((_, i) => (
                 <SkeletonCard key={i} />
               ))

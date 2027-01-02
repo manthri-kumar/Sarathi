@@ -1,5 +1,13 @@
 # Sarathi 2.0 implementation progress
 
+## Progressive dashboard discovery
+
+The old recommendation route charged each request against three requests per account per 15 minutes and ten service-wide per day before deduplication. It issued 19 Google searches per admitted request, and initial cards waited for the entire batch. The old implementation turned provider failures into 503 responses. An HTTP 429 shown by that implementation points to the application request limits. The exact exhausted production counter requires authenticated network or Render log evidence.
+
+The route now separates its HTTP guard from new provider work, coalesces overlapping searches and streams valid cards from the first search. A search makes at most five Google calls. Outer searches sample the area, and the 150 km boundary still applies to every card. The daily search allocation allows at most 150 requests for this flow per fixed UTC day. With Google content caching restricted, requests are shared while in flight. Only cooldown metadata survives a page refresh. Provider quota responses stop expansion, and the dashboard keeps arrived cards. The Visakhapatnam district guide supplies individually sourced city cards during failure, without ratings, photos or GPS distances.
+
+The public Explore endpoint returned 19 provider-backed Visakhapatnam results. That does not establish that the authenticated dashboard rendered cards. Production browser and Render log verification remain open.
+
 ## Recommended Places remount regression fix
 
 The production dashboard showed a retry gate after location detection because `RecommendedPlaces` timestamped a request before it completed and rejected every remount for five minutes. This affected React Strict Mode, returning from Explore, and ordinary dashboard navigation. The flow now shares in-flight requests, keeps a per-account in-memory cache for five minutes, reuses valid cards on remount, refreshes stale results in the background, retries transient 429/5xx responses with bounded backoff, and keeps prior cards visible during refresh. The normal path no longer displays “already requested” or requires a manual retry. Provider errors still render a compact recovery state and no places are fabricated.
