@@ -123,7 +123,19 @@ food: "Food",
 hotels: "Hotels",
 topRestaurants: "Top Restaurants",
 bestHotels: "Best Hotels",
-loading: "Loading..."
+    loading: "Loading...",
+    exploreHeading: "Explore",
+    exploreDescription: "Discover verified attractions, culture, nature and dining nearby.",
+    sortPlaces: "Sort",
+    sortRecommended: "Recommended",
+    sortNearest: "Nearest",
+    sortHighest: "Highest rated",
+    sortReviewed: "Most reviewed",
+    loadMorePlaces: "Load more places",
+    discoveryHiddenUnavailable: "Hidden-gem classification is not available from the current provider.",
+    profileLoading: "Loading your profile…"
+    ,uiVerified: "Verified", uiProfileReadOnly: "Only saved account data is shown", currentLanguage: "English",
+    savedFilters: "Saved trip filters", savedAll: "All saved", savedDrafts: "Drafts", savedReady: "Ready trips", savedRecent: "Recently saved", savedName: "Name", uiTravelProfile: "Travel profile"
   }
 },
 
@@ -230,6 +242,18 @@ loading: "Loading..."
     welcome: "సారథికి స్వాగతం",
     currentLocation: "ప్రస్తుత స్థానం",
     loading: "లోడ్ అవుతోంది...",
+    exploreHeading: "అన్వేషించండి",
+    exploreDescription: "ధృవీకరించిన ఆకర్షణలు, సంస్కృతి, ప్రకృతి మరియు సమీప భోజన ప్రదేశాలను కనుగొనండి.",
+    sortPlaces: "క్రమబద్ధీకరణ",
+    sortRecommended: "సిఫార్సు",
+    sortNearest: "దగ్గరలో ఉన్నవి",
+    sortHighest: "అత్యధిక రేటింగ్",
+    sortReviewed: "ఎక్కువ సమీక్షలు",
+    loadMorePlaces: "మరిన్ని ప్రదేశాలు",
+    discoveryHiddenUnavailable: "ప్రస్తుత ప్రదాత నుండి Hidden-gem వర్గీకరణ అందుబాటులో లేదు.",
+    profileLoading: "మీ ప్రొఫైల్ లోడ్ అవుతోంది…",
+    uiVerified: "ధృవీకరించబడింది", uiProfileReadOnly: "సేవ్ చేసిన ఖాతా డేటా మాత్రమే చూపబడుతుంది", currentLanguage: "ఇంగ్లీష్",
+    savedFilters: "సేవ్ చేసిన ప్రయాణాల ఫిల్టర్లు", savedAll: "అన్నీ", savedDrafts: "డ్రాఫ్ట్‌లు", savedReady: "సిద్ధమైన ప్రయాణాలు", savedRecent: "ఇటీవల సేవ్ చేసినవి", savedName: "పేరు", uiTravelProfile: "ప్రయాణ ప్రొఫైల్",
     enableLocation:
   "అన్వేషించడానికి స్థానాన్ని ప్రారంభించండి",
 
@@ -352,6 +376,18 @@ bestHotels:
     welcome: "सारथी में आपका स्वागत है",
     currentLocation: "वर्तमान स्थान",
     loading: "लोड हो रहा है...",
+    exploreHeading: "अन्वेषण करें",
+    exploreDescription: "सत्यापित आकर्षण, संस्कृति, प्रकृति और आसपास के भोजन स्थल खोजें।",
+    sortPlaces: "क्रमबद्ध करें",
+    sortRecommended: "अनुशंसित",
+    sortNearest: "सबसे पास",
+    sortHighest: "सर्वोच्च रेटिंग",
+    sortReviewed: "सबसे अधिक समीक्षित",
+    loadMorePlaces: "और स्थान लोड करें",
+    discoveryHiddenUnavailable: "वर्तमान प्रदाता से Hidden-gem वर्गीकरण उपलब्ध नहीं है।",
+    profileLoading: "आपकी प्रोफ़ाइल लोड हो रही है…",
+    uiVerified: "सत्यापित", uiProfileReadOnly: "केवल सहेजे गए खाते का डेटा दिखाया गया है", currentLanguage: "अंग्रेज़ी",
+    savedFilters: "सहेजी गई यात्राओं के फ़िल्टर", savedAll: "सभी", savedDrafts: "ड्राफ्ट", savedReady: "तैयार यात्राएँ", savedRecent: "हाल ही में सहेजे", savedName: "नाम", uiTravelProfile: "यात्रा प्रोफ़ाइल",
 
     enableLocation:
   "खोजने के लिए लोकेशन सक्षम करें",

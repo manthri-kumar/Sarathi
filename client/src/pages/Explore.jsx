@@ -7,9 +7,19 @@ import { regionalFood } from "../components/PlacesSection/regionalFood";
 import { useExploreSearchContext } from "./ExploreSearchContext";
 import { useLocationContext } from "../context/LocationContext";
 import { API_URL } from "../config";
+import { CardSkeletons } from "../components/LoadingSkeleton/LoadingSkeleton";
 import "./Explore.css";
 
-const categories = ["places", "restaurants", "food", "hotels"];
+const categories = [
+  { id: "places", label: "Places", title: "Places & Attractions", search: null },
+  { id: "temples", label: "Temples", title: "Temples & Heritage", search: "temple" },
+  { id: "beaches", label: "Beaches", title: "Beaches & Coastal", search: "beach" },
+  { id: "parks", label: "Parks", title: "Parks & Wildlife", search: "nature" },
+  { id: "restaurants", label: "Restaurants", title: "Restaurants", search: null },
+  { id: "food", label: "Food", title: "Food", search: null },
+  { id: "hotels", label: "Hotels", title: "Hotels & Stays", search: null },
+  { id: "hidden", label: "Hidden gems", title: "Hidden Gems", search: "hidden" },
+];
 const emptyResult = { key: "", places: [], partial: false, error: "" };
 
 export default function Explore() {
@@ -23,6 +33,8 @@ export default function Explore() {
   const [result, setResult] = useState(emptyResult);
   const [retry, setRetry] = useState(0);
   const [editingLocation, setEditingLocation] = useState(false);
+  const [sort, setSort] = useState("recommended");
+  const [visibleCount, setVisibleCount] = useState(12);
 
   const selection = override?.previousSelection === selectedCity ? override : selectedCity;
   const position = selection?.gps ? gps : selection || (!manualCity ? gps : null);
@@ -30,10 +42,13 @@ export default function Explore() {
   const city = position?.city || manual;
   const hasCoordinates = Number.isFinite(position?.lat) && Number.isFinite(position?.lng);
   const hasLocation = hasCoordinates || !!manual;
-  const params = activeTab === "food" || !hasLocation ? "" : new URLSearchParams({
-    category: activeTab,
-    ...(hasCoordinates ? { lat: position.lat, lng: position.lng } : { city: manual }),
-  }).toString();
+  const category = categories.find(item => item.id === activeTab) || categories[0];
+  const params = activeTab === "food" || category.search === "hidden" || !hasLocation ? "" : category.search
+    ? new URLSearchParams({ city: city || manual, category: category.search, limit: "20" }).toString()
+    : new URLSearchParams({
+      category: activeTab,
+      ...(hasCoordinates ? { lat: position.lat, lng: position.lng } : { city: manual }),
+    }).toString();
   const searchKey = params ? params + ":" + retry : "";
 
   useEffect(() => {
@@ -47,11 +62,13 @@ export default function Explore() {
         if (response.status === 404) return apply({ error: "discoveryCityUnknown" });
         if (!response.ok) throw new Error();
         const data = await response.json();
-        apply({ places: Array.isArray(data.results) ? data.results : [], partial: data.partial });
+        apply({ places: Array.isArray(data) ? data : (Array.isArray(data.results) ? data.results : []), partial: data.partial });
       })
       .catch(() => apply({ error: "discoveryFailure" }));
     return () => controller.abort();
   }, [params, searchKey]);
+
+  useEffect(() => { setVisibleCount(12); setSort("recommended"); }, [activeTab, city]);
 
   const searchCity = event => {
     event.preventDefault();
@@ -67,8 +84,16 @@ export default function Explore() {
   };
 
   const isFood = activeTab === "food";
+  const isUnsupported = category.search === "hidden";
   const loading = !!searchKey && result.key !== searchKey;
-  const places = isFood ? regionalFood(city || "") : loading ? [] : result.places;
+  const rawPlaces = isFood ? regionalFood(city || "") : loading ? [] : result.places;
+  const places = [...rawPlaces].sort((a, b) => {
+    if (sort === "nearest") return (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
+    if (sort === "highest") return (b.rating ?? -1) - (a.rating ?? -1);
+    if (sort === "reviewed") return (b.reviewCount ?? -1) - (a.reviewCount ?? -1);
+    return 0;
+  });
+  const shownPlaces = places.slice(0, visibleCount);
   return <div className="dashboard">
     <Sidebar isOpen={sidebarOpen} />
     {sidebarOpen && <div className="overlay" onClick={() => setSidebarOpen(false)} />}
@@ -76,7 +101,7 @@ export default function Explore() {
       <Navbar toggleSidebar={() => setSidebarOpen(value => !value)} showGreeting={false} />
       <section className="explore-results" aria-labelledby="explore-title">
         <div className="location-header">
-          <div className="location-heading"><span aria-hidden="true">📍</span><h1 id="explore-title">{city || t("chooseCity")}</h1></div>
+          <div className="location-heading"><span aria-hidden="true">📍</span><div><h1 id="explore-title">{city ? `${t("exploreHeading")} ${city}` : t("chooseCity")}</h1><p>{t("exploreDescription")}</p></div></div>
           <button type="button" className="change-location" onClick={() => setEditingLocation(value => !value)}>
             {t("changeLocation")}
           </button>
@@ -87,21 +112,22 @@ export default function Explore() {
           <button type="submit" disabled={!query.trim()}>{t("discoveryFind")}</button>
           <button type="button" onClick={useGps}>{t("useGps")}</button>
         </form> : null}
-        {status && (!manual || !hasLocation) && <p role="status" className="inline-notice">{t(status)}</p>}
+          {status && (!manual || !hasLocation) && <p role="status" className="inline-notice">{t(status)}</p>}
         <nav className="tabs" aria-label={t("discoveryType")}>
-          {categories.map(category => <button key={category} type="button"
-            className={activeTab === category ? "active" : ""} aria-pressed={activeTab === category}
-            onClick={() => setActiveTab(category)}>{t(category === "restaurants" ? "discoveryRestaurants" : category)}</button>)}
+          {categories.map(item => <button key={item.id} type="button" title={item.title}
+            className={activeTab === item.id ? "active" : ""} aria-pressed={activeTab === item.id}
+            onClick={() => setActiveTab(item.id)}>{item.label}</button>)}
         </nav>
         {!hasLocation ? <p role="status" className="inline-notice">{t("chooseCity")}</p> :
-          loading ? <p role="status" className="inline-notice">{t("loading")}</p> :
+          loading ? <CardSkeletons count={8} /> :
           !isFood && result.error ? <div role="alert" className="inline-notice">
             <p>{t(result.error)}</p>
             <button className="places-india-toggle" type="button" onClick={() => setRetry(value => value + 1)}>{t("ui_retry")}</button>
-          </div> : <>
-            {!isFood && places.length > 0 && <p className="explore-provider">Google Maps</p>}
-            {places.length ? <PhotoCards key={activeTab + ":" + (searchKey || city)} places={places} kind={activeTab} /> :
+          </div> : isUnsupported ? <p role="status" className="inline-notice">{t("discoveryHiddenUnavailable")}</p> : <>
+            {!isFood && places.length > 0 && <div className="explore-results-meta"><p className="explore-provider">Google Maps · {places.length} verified places</p><label>{t("sortPlaces")} <select value={sort} onChange={event => setSort(event.target.value)}><option value="recommended">{t("sortRecommended")}</option><option value="nearest">{t("sortNearest")}</option><option value="highest">{t("sortHighest")}</option><option value="reviewed">{t("sortReviewed")}</option></select></label></div>}
+            {places.length ? <PhotoCards key={activeTab + ":" + (searchKey || city)} places={shownPlaces} kind={activeTab} saveable /> :
               <p role="status" className="inline-notice">{t(isFood ? "discoveryFoodEmpty" : "discoveryEmpty")}</p>}
+            {shownPlaces.length < places.length && <button className="explore-load-more" type="button" onClick={() => setVisibleCount(count => count + 12)}>{t("loadMorePlaces")}</button>}
           </>}
       </section>
     </main>

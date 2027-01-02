@@ -10,6 +10,7 @@ function PhotoCard({ place, kind, onExplore, saveable }) {
   const [saveStatus, setSaveStatus] = useState("");
   const saving = useRef(false);
   const number = value => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(value);
+  const categoryLabel = { places: "Attraction", temples: "Temple · Heritage", beaches: "Coastal", parks: "Park · Wildlife", restaurants: "Restaurant", food: "Food", hotels: "Stay" }[kind];
   const save = async () => {
     if (saving.current) return;
     saving.current = true;
@@ -38,6 +39,7 @@ function PhotoCard({ place, kind, onExplore, saveable }) {
         {place.licenseUrl && <a href={place.licenseUrl} target="_blank" rel="noreferrer">{t("discoveryPhotoLicense")}</a>}
       </div>
     </details>}
+    {categoryLabel && <span className="travel-photo-category">{categoryLabel}</span>}
     {saveable && <button type="button" className="travel-photo-save" onClick={save}
       aria-label={t(saveStatus === "savedPlace" ? "savedPlace" : "savePlace")} disabled={saveStatus === "savedPlace"}>
       <Bookmark size={18} fill={saveStatus === "savedPlace" ? "currentColor" : "none"} aria-hidden="true" />

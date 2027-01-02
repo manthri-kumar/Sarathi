@@ -7,6 +7,7 @@ import "../pages/mytrips.css";
 import { API_URL } from "../config";
 
 import PrivateJourney, { TravelPassport } from "../components/PrivateJourney";
+import { CardSkeletons } from "../components/LoadingSkeleton/LoadingSkeleton";
 const enabled = process.env.REACT_APP_PRIVATE_JOURNEYS === "true";
 
 const MyTrips = () => {
@@ -190,9 +191,7 @@ const MyTrips = () => {
           {saveMessage && <p className="inline-notice" role="status">{saveMessage}</p>}
 
           {loading ? (
-            <div className="empty-state">
-              <h2>Loading...</h2>
-            </div>
+            <CardSkeletons count={3} />
           ) : error ? (
             <div className="empty-state">
               <h2>{ui("ui_unable_to_load_trips")}</h2>

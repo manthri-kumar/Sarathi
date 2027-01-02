@@ -7,6 +7,7 @@ import "./profile.css";
 import { API_URL } from "../config";
 import { getProfileCounts } from "../services/profileCounts";
 import Avatar from "../components/Avatar/Avatar";
+import { ProfileSkeleton } from "../components/LoadingSkeleton/LoadingSkeleton";
 
 const Profile = () => {
   const { t: ui } = useUiTranslation();
@@ -15,6 +16,7 @@ const Profile = () => {
   const [profileError, setProfileError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const [user, setUser] = useState({});
   const [tripCount, setTripCount] = useState(0);
@@ -56,6 +58,8 @@ const loadProfile = useCallback(async () => {
 
   } catch (err) {
     setLoadError("Could not refresh your account details. Please try again.");
+  } finally {
+    setLoading(false);
   }
 }, [token]);
 
@@ -113,6 +117,7 @@ useEffect(() => {
 
         <div className="profile-page">
           {loadError && <p role="alert" className="inline-notice">{loadError}</p>}
+          {loading && !user.username ? <ProfileSkeleton /> : <>
 
           {/* HERO */}
           <div className="hero-card">
@@ -130,7 +135,7 @@ useEffect(() => {
                   {user.email}
                 </p>
 
-                <span className="badge">{ui("ui_your_account")}</span>
+                {user.emailVerified && <span className="badge">✓ {ui("uiVerified")}</span>}
               </div>
 
             </div>
@@ -285,6 +290,16 @@ useEffect(() => {
             </div>
 
           </div>
+
+          <section className="profile-box profile-preferences" aria-labelledby="profile-preferences-title">
+            <div className="box-head"><h3 id="profile-preferences-title">{ui("uiTravelProfile")}</h3><span className="profile-readonly">{ui("uiProfileReadOnly")}</span></div>
+            <div className="preference-grid">
+              <div><span>{ui("language")}</span><strong>{ui("currentLanguage")}</strong></div>
+              <div><span>{ui("currentLocation")}</span><strong>{localStorage.getItem("sarathi:manualCity") || ui("chooseCity")}</strong></div>
+              <div><span>{ui("ui_saved_places")}</span><strong>{savedCount}</strong></div>
+            </div>
+          </section>
+          </>}
 
         </div>
       </div>

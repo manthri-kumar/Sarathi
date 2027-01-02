@@ -1,18 +1,20 @@
 .profile-page {
-  padding: 28px;
+  padding: 24px clamp(16px, 3vw, 42px) 48px;
+  max-width: 1220px;
+  margin: 0 auto;
 }
 
 /* HERO */
 .hero-card {
-  background: linear-gradient(135deg,#07111d,#0b1b33,#07162c);
-  border-radius: 26px;
-  padding: 30px;
+  background: linear-gradient(135deg,#10261f,#0d1a27 58%,#10192a);
+  border-radius: 18px;
+  padding: clamp(22px, 4vw, 34px);
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 24px;
   border: 1px solid rgba(255,255,255,0.06);
-  box-shadow: 0 10px 35px rgba(0,0,0,0.35);
+  box-shadow: 0 16px 42px rgba(0,0,0,0.25);
 }
 
 .hero-left {
@@ -44,7 +46,7 @@
 
 .hero-left h1 {
   color: white;
-  font-size: 34px;
+  font-size: clamp(1.7rem, 3vw, 2.3rem);
   margin: 0;
 }
 
@@ -63,6 +65,13 @@
   font-size: 13px;
   font-weight: 700;
 }
+
+.profile-preferences { margin-top: 22px; }
+.profile-readonly { color: #89a5a0; font-size: .76rem; }
+.preference-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.preference-grid > div { padding: 14px; border: 1px solid rgba(140,197,171,.12); border-radius: 12px; background: rgba(5,18,24,.38); }
+.preference-grid span { display: block; color: #8da7ad; font-size: .74rem; margin-bottom: 5px; }
+.preference-grid strong { color: #effff4; font-size: .9rem; }
 
 .logout-btn {
   background: #ef4444;
@@ -221,4 +230,6 @@
   .logout-btn {
     width: 100%;
   }
+  .preference-grid { grid-template-columns: 1fr; }
+  .profile-readonly { display: none; }
 }

@@ -7,6 +7,10 @@
 
 .saved-header {
   margin-bottom: 28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 18px;
 }
 
 .saved-header h1 {
@@ -20,6 +24,14 @@
   color: #9ca3af;
   font-size: 17px;
 }
+.saved-new-btn { border: 0; border-radius: 10px; padding: 12px 18px; background: #4fe49a; color: #062016; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.saved-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.saved-filters { display: flex; gap: 6px; padding: 4px; border: 1px solid rgba(140,197,171,.14); border-radius: 10px; background: #0d1824; }
+.saved-filters button { border: 0; border-radius: 7px; padding: 9px 12px; color: #aebfc5; background: transparent; cursor: pointer; }
+.saved-filters button.active { color: #062016; background: #4fe49a; font-weight: 700; }
+.saved-filters span { opacity: .7; font-size: .75rem; }
+.saved-toolbar label { color: #8fa5ac; font-size: .8rem; }
+.saved-toolbar select { margin-left: 6px; padding: 8px 10px; color: #ebfff4; background: #111f2c; border: 1px solid #304555; border-radius: 8px; }
 
 /* EMPTY */
 .empty-state {
@@ -132,7 +144,13 @@
 
   .saved-header {
     margin-bottom: 20px;
+    align-items: flex-start;
+    flex-direction: column;
   }
+  .saved-new-btn { width: 100%; }
+  .saved-toolbar { align-items: stretch; flex-direction: column; }
+  .saved-filters { overflow-x: auto; }
+  .saved-filters button { white-space: nowrap; }
 
   .saved-header h1 {
     font-size: 28px;
