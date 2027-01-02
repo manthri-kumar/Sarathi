@@ -9,9 +9,44 @@ const API_BASE = API_URL;
 
 const CARDS_PER_SLIDE_DESKTOP = 5;
 const CARDS_MOBILE = 4;
-// Keep only request timing, never Google Places result content, across route mounts.
-const recentRequests = new Map();
+// Share work across Strict Mode/route remounts without sharing one user's
+// results with another account. Results are only an in-memory UI cache and
+// are refreshed after a short TTL; provider data is never fabricated.
+const recommendationCache = new Map();
+const recommendationInFlight = new Map();
 const AUTOMATIC_REFRESH_MS = 5 * 60 * 1000;
+const RETRY_DELAYS_MS = [500, 1200];
+
+const accountKey = () => {
+  const token = localStorage.getItem("token") || "anonymous";
+  return token.length > 18 ? `${token.slice(0, 8)}:${token.slice(-10)}` : token;
+};
+
+const requestJson = async (url, options, attempt = 0) => {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error || `HTTP ${response.status}`);
+    error.code = response.status;
+    if ((response.status === 429 || response.status >= 500) && attempt < RETRY_DELAYS_MS.length) {
+      await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+      return requestJson(url, options, attempt + 1);
+    }
+    throw error;
+  }
+  return data;
+};
+
+const fetchRecommendations = (key, lat, lng) => {
+  const existing = recommendationInFlight.get(key);
+  if (existing) return existing;
+  const promise = requestJson(
+    `${API_BASE}/api/recommendations?lat=${lat}&lng=${lng}`,
+    { headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` } }
+  ).finally(() => recommendationInFlight.delete(key));
+  recommendationInFlight.set(key, promise);
+  return promise;
+};
 
 const parseCoord = (value) => {
   const n = Number(value);
@@ -124,23 +159,24 @@ const RecommendedPlaces = ({ userLocation, city = "" }) => {
 
   /* ── Fetch ── */
   useEffect(() => {
+    let active = true;
     if (lat == null || lng == null) {
       if (!city) return;
-      const controller = new AbortController();
       const query = encodeURIComponent(city);
-      setLoading(true); setError(null); setFallbackMode(true);
-      fetch(`${API_BASE}/api/places?category=places&city=${query}`, {
-        signal: controller.signal,
+      const key = `${accountKey()}:city:${city.trim().toLowerCase()}`;
+      const cached = recommendationCache.get(key);
+      if (cached && Date.now() - cached.at < AUTOMATIC_REFRESH_MS) {
+        setPlaces(cached.places); setCoverage(cached.coverage); setFallbackMode(true); setError(null);
+      }
+      setLoading(!cached); setError(null); setFallbackMode(true);
+      const pending = recommendationInFlight.get(key) || requestJson(`${API_BASE}/api/places?category=places&city=${query}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
-      }).then(async response => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          const error = new Error(data.error || `HTTP ${response.status}`);
-          error.message = response.status === 401 || response.status === 403 ? "AUTH" : error.message;
-          throw error;
-        }
+      });
+      recommendationInFlight.set(key, pending);
+      pending.finally(() => recommendationInFlight.delete(key)).then(data => {
+        if (!active) return;
         const results = Array.isArray(data.results) ? data.results : [];
-        setPlaces(results.map(place => ({
+        const mapped = results.map(place => ({
           id: place.id || place.placeId,
           name: place.name,
           location: place.address || place.vicinity || city,
@@ -148,54 +184,39 @@ const RecommendedPlaces = ({ userLocation, city = "" }) => {
           rating: Number.isFinite(place.rating) ? place.rating : null,
           reviews: Number.isFinite(place.reviewCount) ? place.reviewCount : null,
           lat: place.lat, lng: place.lng, distance: place.distanceKm,
-        })));
-        setCoverage(data.partial ? { failedQueries: 1 } : null);
+        }));
+        const nextCoverage = data.partial ? { failedQueries: 1 } : null;
+        recommendationCache.set(key, { at: Date.now(), places: mapped, coverage: nextCoverage });
+        setPlaces(mapped); setCoverage(nextCoverage);
       }).catch(error => {
-        if (error.name !== "AbortError") setError(error.message === "AUTH" ? "recommendationAuthError" : "recommendationLoadError");
-      }).finally(() => setLoading(false));
-      return () => controller.abort();
+        if (active) setError(error.code === 401 || error.code === 403 ? "recommendationAuthError" : error.code === 429 ? "recommendationRateLimited" : "recommendationLoadError");
+      }).finally(() => { if (active) setLoading(false); });
+      return () => { active = false; };
     }
     setFallbackMode(false);
-    const controller = new AbortController();
-    const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
-    if (!retryKey && Date.now() - (recentRequests.get(key) || 0) < AUTOMATIC_REFRESH_MS) {
-      setError("nearbyRetryLater");
-      return () => controller.abort();
+    const key = `${accountKey()}:${lat.toFixed(3)},${lng.toFixed(3)}`;
+    const cached = recommendationCache.get(key);
+    if (cached) {
+      setPlaces(cached.places); setCoverage(cached.coverage); setError(null);
     }
-    recentRequests.set(key, Date.now());
-
-    const fetchRecommendations = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetch(
-          `${API_BASE}/api/recommendations?lat=${lat}&lng=${lng}`,
-          { signal: controller.signal, headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` } }
-        );
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          const error = new Error(body.error || `HTTP ${res.status}`);
-          error.code = res.status;
-          throw error;
-        }
-        const data = await res.json();
-        setPlaces(Array.isArray(data.recommendations) ? data.recommendations : []);
-        setCoverage(data.coverage || null);
-      } catch (err) {
-        if (err.name === "AbortError") {
-          recentRequests.delete(key);
-          return;
-        }
-        console.error("[REC] Fetch failed:", err.message);
-        setError(err.code === 401 || err.code === 403 ? "recommendationAuthError"
-          : err.code === 429 ? "recommendationRateLimited" : "recommendationLoadError");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchRecommendations();
-    return () => controller.abort();
+    const isFresh = cached && Date.now() - cached.at < AUTOMATIC_REFRESH_MS;
+    setLoading(!cached);
+    setError(null);
+    // Fresh cards stay visible. A stale cache refreshes in the background.
+    if (isFresh && !retryKey) return () => { active = false; };
+    fetchRecommendations(key, lat, lng).then(data => {
+      if (!active) return;
+      const nextPlaces = Array.isArray(data.recommendations) ? data.recommendations : [];
+      const nextCoverage = data.coverage || null;
+      recommendationCache.set(key, { at: Date.now(), places: nextPlaces, coverage: nextCoverage });
+      setPlaces(nextPlaces); setCoverage(nextCoverage); setError(null);
+    }).catch(err => {
+      if (!active) return;
+      console.error("[REC] Fetch failed:", err.message);
+      setError(err.code === 401 || err.code === 403 ? "recommendationAuthError"
+        : err.code === 429 ? "recommendationRateLimited" : "recommendationLoadError");
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [lat, lng, city, retryKey]);
 
   /* ── Slide math ── */

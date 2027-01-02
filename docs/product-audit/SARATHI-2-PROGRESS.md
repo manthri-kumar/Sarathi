@@ -1,5 +1,13 @@
 # Sarathi 2.0 implementation progress
 
+## Recommended Places remount regression fix
+
+The production dashboard showed a retry gate after location detection because `RecommendedPlaces` timestamped a request before it completed and rejected every remount for five minutes. This affected React Strict Mode, returning from Explore, and ordinary dashboard navigation. The flow now shares in-flight requests, keeps a per-account in-memory cache for five minutes, reuses valid cards on remount, refreshes stale results in the background, retries transient 429/5xx responses with bounded backoff, and keeps prior cards visible during refresh. The normal path no longer displays “already requested” or requires a manual retry. Provider errors still render a compact recovery state and no places are fabricated.
+
+Focused recommendation tests, frontend suite (44 tests), backend suite (162 tests), and production build passed. Live Render `/api/places` smoke returned 16 real Hyderabad attractions within 22.3 km; browser production-card verification remains pending until this commit deploys. Public launch remains NO-GO while provider and pricing gates remain unresolved.
+
+Updated 2027-01-02. Changes are local pending commit and deployment verification.
+
 ## Dashboard and chatbot reliability follow-up
 
 Working from checkpoint `0980c34`. Removed the dashboard Discover Places panel, tightened shared content spacing, and moved long catalog attribution lines into an accessible photo-credit control. Replaced weak Kashmir, Kerala, Taj Mahal, Munnar, Darjeeling and Andaman assets with destination-verified Wikimedia Commons photos and retained author/license metadata. Nearby recommendations now avoid repeated automatic requests during an app session, expose authentication/rate-limit/provider states, and use the existing city search endpoint when GPS is unavailable. The backend still enforces provider IDs, exact distance validation, category filtering and the 150 km search geometry.
