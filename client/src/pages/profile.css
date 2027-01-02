@@ -40,6 +40,8 @@
   align-items: center;
 }
 
+.profile-page .sarathi-avatar-large { background: #081220; }
+
 .hero-left h1 {
   color: white;
   font-size: 34px;
@@ -210,7 +212,7 @@
     font-size: 28px;
   }
 
-  .avatar {
+  .avatar, .profile-page .sarathi-avatar-large {
     width: 80px;
     height: 80px;
     font-size: 34px;

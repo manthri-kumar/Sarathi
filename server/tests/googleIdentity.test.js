@@ -26,6 +26,24 @@ test("accepts verified claims and returns trusted identity", async () => {
   assert.equal(result.challengeJti, jwt.decode(signedChallenge).jti);
 });
 
+test("accepts a verified Google profile picture from the ID token", async () => {
+  const result = await verifyGoogleCredential({
+    credential: "signed-id-token",
+    challenge: challenge(),
+    client: client(payload({ picture: "https://lh3.googleusercontent.com/a/test=s96-c" })),
+  });
+  assert.equal(result.picture, "https://lh3.googleusercontent.com/a/test=s96-c");
+});
+
+test("drops profile picture URLs outside Google hosts", async () => {
+  const result = await verifyGoogleCredential({
+    credential: "signed-id-token",
+    challenge: challenge(),
+    client: client(payload({ picture: "https://evil.example/avatar.jpg" })),
+  });
+  assert.equal(result.picture, undefined);
+});
+
 for (const [name, changes] of [
   ["unverified email", { email_verified: false }],
   ["wrong issuer", { iss: "https://evil.example" }],

@@ -172,7 +172,7 @@ async function run() {
     await page.locator('#auth-form-panel [aria-label="Email"]').fill(user.email);
     await page.locator('#auth-form-panel [aria-label="Password"]').fill(user.password);
     await page.locator('#auth-form-panel button[type="submit"]').click();
-    await page.waitForURL("**/dashboard");
+    await page.waitForURL("**/dashboard", { timeout: 30000 });
     const a = await page.evaluate(() => localStorage.getItem("token"));
     assert(a && a !== b);
     await api(a,"auth/profile","PUT",{username:"Traveler QA"});
@@ -445,6 +445,9 @@ async function run() {
       }
       assert.deepEqual([...new Set(requested)], ["places", "restaurants", "hotels"]);
       assert.equal(await page.getByRole("heading", { name: "Fixture café", exact: true }).count(), 0);
+      // The compact Explore header keeps the city form collapsed once GPS has
+      // resolved a city; expand it before exercising the provider-outage path.
+      await btn("Change location").click();
       await page.locator("#explore-city").fill("Unavailable");
       await btn("Find places").click();
       await page.getByRole("alert").getByText(/place provider is unavailable/i).waitFor();

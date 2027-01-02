@@ -6,6 +6,7 @@ import Navbar from "../components/Navbar/Navbar";
 import "./profile.css";
 import { API_URL } from "../config";
 import { getProfileCounts } from "../services/profileCounts";
+import Avatar from "../components/Avatar/Avatar";
 
 const Profile = () => {
   const { t: ui } = useUiTranslation();
@@ -118,13 +119,7 @@ useEffect(() => {
 
             <div className="hero-left">
 
-              <div className="avatar-ring">
-                <div className="avatar">
-                  {user.username
-                    ?.charAt(0)
-                    .toUpperCase()}
-                </div>
-              </div>
+              <div className="avatar-ring"><Avatar user={user} size="large" label={ui("profileAvatar")} /></div>
 
               <div>
                 <h1>

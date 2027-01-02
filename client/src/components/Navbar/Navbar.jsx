@@ -17,6 +17,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import NotificationDropdown from "./NotificationDropdown";
 import { useExploreSearchContext } from "../../pages/ExploreSearchContext";
 import { useNotifications } from "../../hooks/useNotifications";
+import Avatar from "../Avatar/Avatar";
 
 const Navbar = ({ toggleSidebar }) => {
   const { i18n, t } = useTranslation();
@@ -48,9 +49,7 @@ const Navbar = ({ toggleSidebar }) => {
 
   const user = JSON.parse(localStorage.getItem("user"));
   const username = user?.username || user?.name || "User";
-  const profilePic = user?.picture;
 
-  const getAvatarLetter = () => (username.charAt(0) || "U").toUpperCase();
 
   const appItems = [
     { name: "Dashboard", route: "/dashboard" },
@@ -294,36 +293,14 @@ const Navbar = ({ toggleSidebar }) => {
                 }
               }}
             >
-              <div className="profile-avatar">
-                {profilePic ? (
-                  <img
-                    src={profilePic}
-                    alt={username}
-                    className="avatar-image"
-                  />
-                ) : (
-                  <div className="avatar-fallback">{getAvatarLetter()}</div>
-                )}
-              </div>
+              <Avatar user={user} size="small" label={t("profileMenu")} />
               <span className="profile-username">{username}</span>
             </div>
 
             {showProfileMenu && (
               <div className="profile-dropdown">
                 <div className="profile-header">
-                  <div className="header-avatar">
-                    {profilePic ? (
-                      <img
-                        src={profilePic}
-                        alt={username}
-                        className="header-avatar-image"
-                      />
-                    ) : (
-                      <div className="header-avatar-fallback">
-                        {getAvatarLetter()}
-                      </div>
-                    )}
-                  </div>
+                  <Avatar user={user} size="medium" label={t("profileMenu")} />
                   <div className="header-info">
                     <div className="header-name">{username}</div>
                     <div className="header-email">
@@ -477,13 +454,7 @@ const Navbar = ({ toggleSidebar }) => {
               aria-label="Profile menu"
               aria-expanded={showProfileMenu}
             >
-              {profilePic ? (
-                <img src={profilePic} alt={username} />
-              ) : (
-                <div className="avatar-fallback mobile">
-                  {getAvatarLetter()}
-                </div>
-              )}
+              <Avatar user={user} size="small" label={t("profileMenu")} />
             </button>
 
             {showProfileMenu && (

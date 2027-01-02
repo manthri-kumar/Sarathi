@@ -27,9 +27,9 @@ router.get("/google/challenge", googleChallenge);
 
 router.get("/profile", requireAuth, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select("_id username email");
+    const user = await User.findById(req.user.id).select("_id username email picture");
     if (!user) return res.status(404).json({ message: "Account not found." });
-    return res.json({ user: { _id: user._id, username: user.username, email: user.email } });
+    return res.json({ user: { _id: user._id, username: user.username, email: user.email, picture: user.picture || undefined } });
   } catch {
     return res.status(500).json({ message: "Could not load profile." });
   }
@@ -42,9 +42,9 @@ router.put("/profile", requireAuth, async (req, res) => {
   }
   try {
     const user = await User.findByIdAndUpdate(req.user.id, { $set: { username: username.trim() } },
-      { new: true, runValidators: true }).select("_id username email");
+      { new: true, runValidators: true }).select("_id username email picture");
     if (!user) return res.status(404).json({ message: "Account not found." });
-    return res.json({ user: { _id: user._id, username: user.username, email: user.email } });
+    return res.json({ user: { _id: user._id, username: user.username, email: user.email, picture: user.picture || undefined } });
   } catch {
     return res.status(500).json({ message: "Could not update profile." });
   }

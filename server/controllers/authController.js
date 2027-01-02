@@ -9,6 +9,8 @@ const PasswordResetToken = require("../models/PasswordResetToken");
 const { verifyGoogleCredential, createGoogleChallenge, consumeGoogleChallenge } = require("../services/googleIdentityService");
 const { resolveGoogleAccount } = require("../services/googleAccountService");
 
+const publicUser = user => ({ _id: user._id, username: user.username, email: user.email, picture: user.picture || undefined });
+
 const EMAIL_RE         = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const genOtp           = () => String(crypto.randomInt(100000, 1000000));
 const hashOtp           = (value) => crypto.createHmac("sha256", process.env.OTP_HASH_SECRET || process.env.JWT_SECRET || "").update(String(value)).digest("hex");
@@ -175,7 +177,7 @@ exports.login = async (req, res) => {
     return res.json({
       message: "Login successful",
       token,
-      user: { _id: user._id, username: user.username, email: user.email },
+      user: publicUser(user),
     });
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -197,7 +199,7 @@ exports.googleLogin = async (req, res) => {
     return res.json({
       message: "Google login successful",
       token,
-      user: { _id: user._id, username: user.username, email: user.email },
+      user: publicUser(user),
     });
   } catch (error) {
     if (error.code === "GOOGLE_CREDENTIAL_INVALID" || error.code === "GOOGLE_SIGN_IN_UNAVAILABLE") {

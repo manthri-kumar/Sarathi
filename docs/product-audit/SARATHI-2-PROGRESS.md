@@ -8,6 +8,14 @@ The route now separates its HTTP guard from new provider work, coalesces overlap
 
 The public Explore endpoint returned 19 provider-backed Visakhapatnam results. That does not establish that the authenticated dashboard rendered cards. Production browser and Render log verification remain open.
 
+## UI refinements and verified Google profile identity
+
+The curated “Places in India” collection now uses the same compact carousel treatment as nearby recommendations: previous/next controls and a top-right View all action, with touch scrolling on narrow screens and no duplicated bottom control. Explore now keeps the detected/selected city in a compact header and only expands the city form when the user chooses Change location. The visible provider-selection note was removed from Dashboard and Explore while internal partial-result and attribution handling remains intact.
+
+Google identity pictures are accepted only from verified HTTPS `googleusercontent.com` URLs. They are persisted on the User record during Google sign-in/linking, returned by the authenticated profile endpoints, and rendered through a shared Avatar component with an initial fallback. Password profile updates cannot set arbitrary image URLs. Focused identity/profile tests passed.
+
+The authenticated loopback browser harness completed 144 responsive layout checks across 320–1920 px with no page errors, overflow or panel-bound issues, including dashboard carousel, compact Explore location editing, GPS, provider failure, chat, profile, saved trips and multilingual headings. The Explore outage assertion was updated to expand the intentionally collapsed city form before entering a failure fixture. This remains local fixture evidence; real Google OAuth and live provider inventory are not established. Public launch remains **NO-GO** while pricing, provider quota and factual-accuracy gates remain unresolved.
+
 ## Recommended Places remount regression fix
 
 The production dashboard showed a retry gate after location detection because `RecommendedPlaces` timestamped a request before it completed and rejected every remount for five minutes. This affected React Strict Mode, returning from Explore, and ordinary dashboard navigation. The flow now shares in-flight requests, keeps a per-account in-memory cache for five minutes, reuses valid cards on remount, refreshes stale results in the background, retries transient 429/5xx responses with bounded backoff, and keeps prior cards visible during refresh. The normal path no longer displays “already requested” or requires a manual retry. Provider errors still render a compact recovery state and no places are fabricated.

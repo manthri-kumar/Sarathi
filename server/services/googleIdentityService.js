@@ -34,6 +34,15 @@ function verificationReason(cause) {
   return "google_verification_failed";
 }
 
+function verifiedPicture(value) {
+  if (typeof value !== "string" || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && (url.hostname === "googleusercontent.com" || url.hostname.endsWith(".googleusercontent.com"))
+      ? url.toString() : undefined;
+  } catch { return undefined; }
+}
+
 async function verifyGoogleCredential({ credential, challenge, clientId = process.env.GOOGLE_CLIENT_ID, client = null }) {
   let nonce;
   if (typeof challenge !== "string" || !challenge) throw invalid("missing_challenge");
@@ -76,6 +85,7 @@ async function verifyGoogleCredential({ credential, challenge, clientId = proces
     email: payload.email,
     emailVerified: true,
     username: typeof payload.name === "string" && payload.name.trim() ? payload.name.trim() : payload.email.split("@")[0],
+    picture: verifiedPicture(payload.picture),
     hd: typeof payload.hd === "string" ? payload.hd : undefined,
     nonce,
     challengeJti: jwt.decode(challenge).jti,

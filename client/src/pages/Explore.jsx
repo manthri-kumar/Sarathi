@@ -22,6 +22,7 @@ export default function Explore() {
   const [override, setOverride] = useState(null);
   const [result, setResult] = useState(emptyResult);
   const [retry, setRetry] = useState(0);
+  const [editingLocation, setEditingLocation] = useState(false);
 
   const selection = override?.previousSelection === selectedCity ? override : selectedCity;
   const position = selection?.gps ? gps : selection || (!manualCity ? gps : null);
@@ -75,15 +76,17 @@ export default function Explore() {
       <Navbar toggleSidebar={() => setSidebarOpen(value => !value)} showGreeting={false} />
       <section className="explore-results" aria-labelledby="explore-title">
         <div className="location-header">
-          <h1 id="explore-title">{t("explore")}</h1>
-          {hasLocation && <p>{city || t("currentLocation")}</p>}
+          <div className="location-heading"><span aria-hidden="true">📍</span><h1 id="explore-title">{city || t("chooseCity")}</h1></div>
+          <button type="button" className="change-location" onClick={() => setEditingLocation(value => !value)}>
+            {t("changeLocation")}
+          </button>
         </div>
-        <form className="dashboard-city" onSubmit={searchCity}>
+        {editingLocation || !hasLocation ? <form className="dashboard-city" onSubmit={event => { searchCity(event); setEditingLocation(false); }}>
           <label htmlFor="explore-city">{t("cityForDiscovery")}</label>
           <input id="explore-city" value={query} onChange={event => setQuery(event.target.value)} maxLength={100} />
           <button type="submit" disabled={!query.trim()}>{t("discoveryFind")}</button>
           <button type="button" onClick={useGps}>{t("useGps")}</button>
-        </form>
+        </form> : null}
         {status && (!manual || !hasLocation) && <p role="status" className="inline-notice">{t(status)}</p>}
         <nav className="tabs" aria-label={t("discoveryType")}>
           {categories.map(category => <button key={category} type="button"
@@ -96,7 +99,6 @@ export default function Explore() {
             <p>{t(result.error)}</p>
             <button className="places-india-toggle" type="button" onClick={() => setRetry(value => value + 1)}>{t("ui_retry")}</button>
           </div> : <>
-            {!isFood && result.partial && <p className="inline-notice" role="status">{t("nearbyLimited")}</p>}
             {!isFood && places.length > 0 && <p className="explore-provider">Google Maps</p>}
             {places.length ? <PhotoCards key={activeTab + ":" + (searchKey || city)} places={places} kind={activeTab} /> :
               <p role="status" className="inline-notice">{t(isFood ? "discoveryFoodEmpty" : "discoveryEmpty")}</p>}

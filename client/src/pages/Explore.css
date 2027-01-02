@@ -56,10 +56,18 @@
 ════════════════════════════════ */
 
 .dashboard .location-header {
-  padding: 28px 0 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0 12px;
+  margin-bottom: 12px;
 }
+
+.dashboard .location-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dashboard .location-heading > span { font-size: 1.05rem; }
+.dashboard .location-heading h1 { margin: 0; font-size: 1.1rem; color: #f5fff8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dashboard .change-location { border: 0; background: transparent; color: #71e6a0; cursor: pointer; font-weight: 600; white-space: nowrap; }
 
 .dashboard .location-header h2 {
   margin: 0;

@@ -26,12 +26,24 @@
 .travel-photo-dialog :is(p, h2, ul) { margin-block: 10px; }
 .travel-photo-dialog a { display: inline-block; color: #8ef3b5; margin: 8px 16px 0 0; text-decoration: underline; }
 .places-india, .explore-results { margin-block: var(--ui-gap, 24px); }
-.places-india > p { color: #b5c8d0; margin: 4px 0 14px; }
+.places-india-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.places-india-header h2 { margin: 0; }
+.places-india-header p { color: #b5c8d0; margin: 4px 0 0; }
+.places-india-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.places-india-arrow { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #263746; color: #eefcf3; background: #101a28; font-size: 1.2rem; cursor: pointer; }
+.places-india-arrow:disabled { opacity: .35; cursor: not-allowed; }
+.places-india-track { overflow-x: auto; scrollbar-width: thin; scrollbar-color: #397756 transparent; }
+.places-india-track .travel-photo-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); grid-template-columns: none; width: max-content; min-width: 100%; }
+.places-india-track:not([data-expanded="true"]) .travel-photo-grid { grid-auto-columns: minmax(230px, calc((100vw - 300px) / 4)); }
+.places-india-track[data-expanded="true"] { overflow: visible; }
+.places-india-track[data-expanded="true"] .travel-photo-grid { grid-auto-flow: initial; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); width: 100%; }
 .explore-results .tabs { flex-wrap: wrap; }
 .explore-provider { font-size: .8rem; color: #dce6e8; margin: 0 0 8px; }
 .places-india .travel-photo-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
 @media (min-width: 1150px) {
   .dashboard:not(.chat-open) .places-india .travel-photo-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.places-india-toggle { display: inline-block; min-height: 42px; margin-top: 12px; padding: 8px 14px; border: 1px solid #4c946d; border-radius: 12px; color: #a9ffd0; background: #173a2a; cursor: pointer; }
+.places-india .places-india-track:not([data-expanded="true"]) .travel-photo-grid { grid-template-columns: none; }
+.places-india-toggle { display: inline-block; min-height: 38px; padding: 7px 14px; border: 1px solid #4c946d; border-radius: 20px; color: #a9ffd0; background: transparent; cursor: pointer; white-space: nowrap; }
+@media (max-width: 640px) { .places-india-header { align-items: flex-start; } .places-india-controls { gap: 5px; } .places-india-arrow { width: 30px; height: 30px; } .places-india-track:not([data-expanded="true"]) .travel-photo-grid { grid-auto-columns: 82vw; } }
 @media (prefers-reduced-motion: reduce) { .travel-photo-card > img { transition: none; } }

@@ -23,6 +23,11 @@ const userSchema = new mongoose.Schema(
     googleSub: {
       type: String,
       default: undefined
+    },
+    picture: {
+      type: String,
+      default: undefined,
+      maxlength: 2048,
     }
   },
   { timestamps: true }

@@ -361,7 +361,6 @@ const RecommendedPlaces = ({ userLocation, city = "" }) => {
         <button type="button" onClick={() => setRetryKey(value => value + 1)}>{t("ui_retry")}</button>
       </div>}
       {!error && (coverage?.failedQueries > 0 || coverage?.providerLimited) && <p className="rp-coverage-note" role="status">{t("nearbyPartial")}</p>}
-      {!error && coverage?.moreProviderResults && <span className="rp-coverage-note" title={t("nearbyLimited")} aria-label={t("nearbyLimited")} role="img">ⓘ</span>}
       {!loading && !error && places.length === 0 && <p className="rp-subtitle" role="status">{t("nearbyEmpty")}</p>}
 
       {/* ── Desktop Grid ── */}
