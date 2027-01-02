@@ -32,6 +32,8 @@ Default attraction classification now rejects junctions, road/infrastructure lab
 
 Correction evidence: focused classification 4/4 and frontend 16/16 passed; full frontend 45/45 and backend 164/164 passed; production build compiled; authenticated disposable browser QA passed 144 responsive checks with no console or overflow errors. The browser artifact was built with a same-origin API override solely for local fixture verification. Live provider inventory and screenshot evidence from production remain external limitations.
 
+The visual screenshot review also corrected the mobile location-header alignment so Change location occupies its own right-aligned row instead of competing with the wrapped description. The 375 px Explore screenshot was reviewed after this fix; the landscape card remains readable with a single-line action.
+
 ## Recommended Places remount regression fix
 
 The production dashboard showed a retry gate after location detection because `RecommendedPlaces` timestamped a request before it completed and rejected every remount for five minutes. This affected React Strict Mode, returning from Explore, and ordinary dashboard navigation. The flow now shares in-flight requests, keeps a per-account in-memory cache for five minutes, reuses valid cards on remount, refreshes stale results in the background, retries transient 429/5xx responses with bounded backoff, and keeps prior cards visible during refresh. The normal path no longer displays “already requested” or requires a manual retry. Provider errors still render a compact recovery state and no places are fabricated.

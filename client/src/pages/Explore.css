@@ -280,10 +280,14 @@
   .dashboard .location-header {
     padding: 14px 0 10px;
     margin-bottom: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
   .dashboard .location-header h2 { font-size: 1.3rem; }
   .dashboard .location-header p { font-size: 0.78rem; }
   .dashboard .location-heading p { max-width: 220px; }
+  .dashboard .change-location { align-self: flex-end; }
   .explore-results-meta { align-items: flex-start; flex-direction: column; margin-top: -4px; }
   .explore-place-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
